@@ -428,6 +428,32 @@ td{transition:background .15s}
 #mapa-corpo path{transition:filter .2s,fill .3s}
 #mapa-corpo path:hover{filter:brightness(1.35)}
 
+/* ── gráfico: entrada de pacientes por mês ── */
+.ent-corpo{padding:16px 18px;--c-adulto:var(--blue);--c-infantil:var(--teal);--c-casal:var(--yellow)}
+.ent-resumo{display:flex;flex-wrap:wrap;gap:8px 28px;margin-bottom:14px;font-size:.74rem;color:var(--text2)}
+.ent-resumo strong{display:block;font-size:1.35rem;color:var(--text);font-variant-numeric:tabular-nums}
+.ent-legenda{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.74rem;color:var(--text2);margin-bottom:8px}
+.ent-legenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.ent-plot{position:relative;display:flex;gap:6px;height:230px;padding:20px 0 0 28px;margin-bottom:34px}
+.ent-linha{position:absolute;left:28px;right:0;border-top:1px solid var(--border)}
+.ent-linha span{position:absolute;right:100%;top:-8px;padding-right:8px;font-size:.66rem;color:var(--text3)}
+.ent-col{flex:1;min-width:0;position:relative;background:none;border:0;padding:0;cursor:pointer;border-radius:6px 6px 0 0;color:inherit}
+.ent-col:hover,.ent-col[aria-pressed="true"]{background:rgba(127,150,200,.1)}
+button.ent-col:active{scale:1}
+.ent-pilha{position:absolute;left:18%;right:18%;bottom:0;display:flex;flex-direction:column-reverse;gap:2px;border-radius:4px 4px 0 0;overflow:hidden;transform-origin:bottom;animation:erguer .7s var(--ease) backwards}
+.ent-pilha b{display:block;min-height:2px}
+.ent-total{position:absolute;left:0;right:0;margin-bottom:3px;font-size:.72rem;font-weight:600;color:var(--text);text-align:center;font-variant-numeric:tabular-nums}
+.ent-mes{position:absolute;left:0;right:0;top:calc(100% + 6px);font-size:.68rem;line-height:1.3;color:var(--text3);text-align:center}
+.ent-detalhe{font-size:.8rem;color:var(--text);background:var(--bg3);border-radius:8px;padding:9px 12px}
+.ent-nota{font-size:.7rem;color:var(--text3);margin-top:8px}
+.ent-tabela{margin-top:10px;font-size:.76rem}
+.ent-tabela summary{cursor:pointer;color:var(--blue)}
+.ent-tabela div{overflow-x:auto}
+.ent-tabela th,.ent-tabela td{padding:6px 8px;text-align:right;font-size:.74rem;font-variant-numeric:tabular-nums}
+.ent-tabela th:first-child,.ent-tabela td:first-child{text-align:left}
+@keyframes erguer{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@media(max-width:700px){.ent-corpo{padding:14px 10px}.ent-plot{gap:1px;padding-left:22px}.ent-linha{left:22px}.ent-pilha{left:12%;right:12%}.ent-mes{font-size:.6rem}}
+
 /* ── ANIMAÇÕES ── */
 /* login: o momento principal — a marca chega e “respira” */
 #screen-painel-login>div:not(.home-bg):not(.home-grid){animation:none!important}
@@ -572,6 +598,13 @@ td{transition:background .15s}
           <div class="metric-card" style="flex:1"><div class="metric-label" style="color:#94a3b8">💤 Inativos</div><div class="metric-value" id="m-inativo">0</div><div class="metric-accent" style="background:#94a3b8"></div></div>
           <div class="metric-card" style="flex:1"><div class="metric-label" style="color:var(--red)">⏸️ Pausados</div><div class="metric-value" id="m-pausado">0</div><div class="metric-accent" style="background:var(--red)"></div></div>
         </div>
+      </div>
+      <div class="data-card" id="entradas-card">
+        <div class="data-card-header">
+          <h2 class="data-card-title">Entrada de pacientes por mês</h2>
+          <select class="filter-select" id="entradas-periodo" aria-label="Período do gráfico" onchange="renderEntradas()"><option value="12">Últimos 12 meses</option></select>
+        </div>
+        <div id="entradas-corpo" class="ent-corpo"></div>
       </div>
       <div class="data-card" id="mapa-card">
         <div class="data-card-header">
@@ -2528,6 +2561,57 @@ function _riscoAvisarNova(nome,r){
   sendDeviceNotif(r.nivel==='critico'?'🚨 Ficha com RISCO DE VIDA':'⚠️ Ficha com tema sensível',nome+' — abra o painel agora.','/icons/icon-192.png');
   playNotifSound('ficha');
 }
+// ── gráfico: entrada de pacientes por mês (somente leitura dos dados já carregados) ──
+let _entMeses=[],_entSel=null;
+function _entRegistros(){
+  const casal=c=>{const d=new Date(c.created_at||'');return{tipo:'casal',data:isNaN(d)?null:d};};
+  const indiv=p=>{const[d,m,a]=String(p.data||'').split('/').map(Number);return{tipo:p.tipo==='Infantil'?'infantil':'adulto',data:a&&m&&d?new Date(a,m-1,d):null};};
+  return[...patients.map(indiv),...currentCasais.map(casal)];
+}
+function renderEntradas(){
+  const corpo=document.getElementById('entradas-corpo'),sel=document.getElementById('entradas-periodo');if(!corpo||!sel)return;
+  const regs=_entRegistros(),datados=regs.filter(r=>r.data),hoje=new Date();
+  const anos=[...new Set(datados.map(r=>r.data.getFullYear()))].sort((a,b)=>b-a),atual=sel.value;
+  sel.innerHTML='<option value="12">Últimos 12 meses</option>'+anos.map(a=>'<option value="'+a+'">Ano de '+a+'</option>').join('');
+  sel.value=atual==='12'||anos.includes(+atual)?atual:'12';
+  if(!datados.length){corpo.innerHTML='<div class="empty-state"><p>Nenhuma ficha com data de entrada. O gráfico aparece quando a primeira ficha chegar.</p></div>';return;}
+  let ini,qtd;
+  if(sel.value==='12'){ini=new Date(hoje.getFullYear(),hoje.getMonth()-11,1);qtd=12;}
+  else{ini=new Date(+sel.value,0,1);qtd=+sel.value===hoje.getFullYear()?hoje.getMonth()+1:12;}
+  _entMeses=Array.from({length:qtd},(_,i)=>{const d=new Date(ini.getFullYear(),ini.getMonth()+i,1);return{ano:d.getFullYear(),mes:d.getMonth(),adulto:0,infantil:0,casal:0,total:0};});
+  datados.forEach(r=>{const m=_entMeses[(r.data.getFullYear()-ini.getFullYear())*12+r.data.getMonth()-ini.getMonth()];if(m){m[r.tipo]++;m.total++;}});
+  const total=_entMeses.reduce((n,m)=>n+m.total,0),pico=Math.max(..._entMeses.map(m=>m.total));
+  const topo=pico<=4?4:Math.ceil(pico/4)*4;
+  // comparação justa: mês atual até hoje x mês anterior até o mesmo dia
+  const ant=new Date(hoje.getFullYear(),hoje.getMonth()-1,1),dia=hoje.getDate();
+  const ate=ref=>datados.filter(r=>r.data.getFullYear()===ref.getFullYear()&&r.data.getMonth()===ref.getMonth()&&r.data.getDate()<=dia).length;
+  const nomeMes=d=>MONTHS[d.getMonth()].toLowerCase(),agora=ate(hoje),antes=ate(ant),dif=agora-antes;
+  const tipos=[['adulto','Adulto'],['infantil','Infantil'],['casal','Casal']];
+  const plural=n=>n+(n===1?' entrada':' entradas');
+  let h='<div class="ent-resumo"><div><strong>'+total+'</strong>'+(total===1?'entrada':'entradas')+' no período</div><div><strong>'+agora+'</strong>em '+nomeMes(hoje)+', até o dia '+dia+'</div><div><strong>'+(dif>0?'+':'')+dif+'</strong>em relação a '+nomeMes(ant)+' até o dia '+dia+' ('+antes+')</div></div>';
+  h+='<div class="ent-legenda">'+tipos.map(([k,n])=>'<span><i style="background:var(--c-'+k+')"></i>'+n+'</span>').join('')+'</div>';
+  h+='<div class="ent-plot">'+[0,.5,1].map(f=>'<div class="ent-linha" style="bottom:calc((100% - 20px) * '+f+')"><span>'+topo*f+'</span></div>').join('');
+  h+=_entMeses.map((m,i)=>{
+    const alt=m.total/topo*100,ab=MONTHS[m.mes].slice(0,3).toLowerCase();
+    return'<button type="button" class="ent-col" onclick="mostrarEntrada('+i+')" onmouseenter="mostrarEntrada('+i+')" onfocus="mostrarEntrada('+i+')" aria-label="'+MONTHS[m.mes]+' de '+m.ano+': '+plural(m.total)+'">'
+      +(m.total?'<span class="ent-pilha" style="height:'+alt+'%;animation-delay:'+(i*35)+'ms">'+tipos.map(([k])=>m[k]?'<b style="flex:'+m[k]+';background:var(--c-'+k+')"></b>':'').join('')+'</span>':'')
+      +'<span class="ent-total" style="bottom:'+alt+'%">'+m.total+'</span><span class="ent-mes">'+ab+(i===0||m.mes===0?'<br>'+m.ano:'')+'</span></button>';
+  }).join('')+'</div>';
+  h+='<div class="ent-detalhe" id="entradas-detalhe" aria-live="polite"></div>';
+  const semData=regs.length-datados.length;
+  h+='<div class="ent-nota">Conta a data de criação de cada ficha. Cada casal vale 1 entrada.'+(semData?' Fichas sem data, fora do gráfico: '+semData+'.':'')+'</div>';
+  if(patients.length>=1000||currentCasais.length>=1000)h+='<div class="ent-nota" style="color:var(--yellow)">O painel carrega no máximo 1.000 fichas de cada tipo. Os meses mais antigos podem estar incompletos.</div>';
+  h+='<details class="ent-tabela"'+(corpo.querySelector('details[open]')?' open':'')+'><summary>Ver como tabela</summary><div><table><thead><tr><th>Mês</th><th>Adulto</th><th>Infantil</th><th>Casal</th><th>Total</th></tr></thead><tbody>'+_entMeses.map(m=>'<tr><td>'+MONTHS[m.mes]+' '+m.ano+'</td><td>'+m.adulto+'</td><td>'+m.infantil+'</td><td>'+m.casal+'</td><td><strong>'+m.total+'</strong></td></tr>').join('')+'</tbody></table></div></details>';
+  corpo.innerHTML=h;
+  const i=_entMeses.findIndex(m=>m.ano+'-'+m.mes===_entSel);
+  mostrarEntrada(i>=0?i:_entMeses.length-1);
+}
+function mostrarEntrada(i){
+  const m=_entMeses[i],box=document.getElementById('entradas-detalhe');if(!m||!box)return;
+  _entSel=m.ano+'-'+m.mes;
+  box.innerHTML='<strong>'+MONTHS[m.mes]+' de '+m.ano+':</strong> '+m.total+(m.total===1?' entrada':' entradas')+' (adulto '+m.adulto+', infantil '+m.infantil+', casal '+m.casal+')';
+  document.querySelectorAll('#entradas-corpo .ent-col').forEach((c,j)=>c.setAttribute('aria-pressed',j===i));
+}
 function updateMetrics(){
   document.getElementById('m-total').textContent=patients.length;
   document.getElementById('m-casais').textContent=currentCasais.length;
@@ -2544,6 +2628,7 @@ function updateMetrics(){
   renderDashboardPending();
   try{renderAlertaRisco();}catch(e){console.error('alerta',e);}
   try{renderMapaPacientes();}catch(e){console.error('mapa',e);}
+  try{renderEntradas();}catch(e){console.error('entradas',e);}
 }
 function statusBadge(s){return{espera:'<span class="sb sb-yellow"><span class="sd sd-y"></span>⏳ Espera</span>',andamento:'<span class="sb sb-blue"><span class="sd sd-b"></span>▶️ Em andamento</span>',pausado:'<span class="sb sb-red"><span class="sd sd-r"></span>⏸️ Pausado</span>',finalizado:'<span class="sb sb-green"><span class="sd sd-g"></span>✅ Finalizado</span>',inativo:'<span class="sb" style="background:rgba(148,163,184,.12);color:#94a3b8;border:1px solid #94a3b8"><span class="sd" style="background:#94a3b8"></span>💤 Inativo</span>'}[s]||'<span class="sb sb-yellow"><span class="sd sd-y"></span>⏳ Espera</span>';}
 function setStatusFilter(s){activeStatusFilter=s;['all','espera','andamento','pausado','finalizado','inativo'].forEach(x=>{const c=document.getElementById('chip-'+x);if(!c)return;c.className='filter-chip';if(x===s)c.classList.add('active-'+x);});applyFilters();;renderDashboardPending();}
