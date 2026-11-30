@@ -1317,7 +1317,7 @@ async function loadData(){
     _hasMorePatients=false;
 patients=pData.map(mapPatient);
     therapists=tData.map(normalizeTherapist);
-    appointments=aData;
+    appointments=aData;_agendaUltima=Date.now();
     adminNotifications=nData.map(n=>({...n,desc:n.description}));
     currentCasais=cData;
   }catch(e){console.error('Erro crítico ao carregar:',e);showToast('Erro ao conectar com o banco de dados.');}
@@ -3493,8 +3493,24 @@ async function verificarAvisosSessao(agora){
   else showToast('⏰ '+titulo);
   return novos.length;
 }
-setInterval(()=>{if(currentTherapist)verificarAvisosSessao();},60000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentTherapist)verificarAvisosSessao();});
+// Recarrega a agenda de tempos em tempos: sessões marcadas por outra pessoa/aparelho
+// depois do login passam a valer para o aviso (antes só apareciam no próximo login).
+let _agendaUltima=0;const AGENDA_REFRESH_MS=5*60000;
+async function recarregarAgenda(){
+  if(!currentTherapist||!navigator.onLine)return false;
+  try{
+    const r=await db.from('agendamentos').select('*').order('date',{ascending:true});
+    if(!r||r.error||!Array.isArray(r.data))return false; // falhou: mantém a agenda que já temos
+    appointments=r.data;_agendaUltima=Date.now();return true;
+  }catch(e){return false;}
+}
+async function tickAvisos(forcar){
+  if(!currentTherapist)return;
+  if(forcar||Date.now()-_agendaUltima>AGENDA_REFRESH_MS)await recarregarAgenda();
+  await verificarAvisosSessao();
+}
+setInterval(()=>tickAvisos(false),60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentTherapist)tickAvisos(Date.now()-_agendaUltima>2*60000);});
 
 function buildNotifications(scope){
   const mine=scope==='t'&&currentTherapist?patients.filter(p=>p.therapistId===currentTherapist.id):patients;
