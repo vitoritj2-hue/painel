@@ -366,11 +366,122 @@ tr:hover td{background:rgba(255,255,255,.015)}
 .notif-perm-banner-text{display:none}
 #notif-perm-banner-admin,#notif-perm-banner-t{padding:5px 8px;font-size:.7rem;gap:4px}
 .topbar img{height:26px!important}
-.topbar-right{gap:5px;flex-shrink:1;min-width:0}.notif-banner-text{display:none}.topbar-user span:not(.topbar-avatar){display:none}.topbar-logout{flex-shrink:0;padding:4px 8px;font-size:.72rem;white-space:nowrap}.topbar img{max-width:26px;width:26px}.search-filters .filter-chip{font-size:.72rem;padding:4px 10px}.tc-credentials{font-size:.75rem;word-break:break-all}.page-title{font-size:1.05rem}.data-card{padding:14px}}
+.topbar-right{gap:5px;flex-shrink:1;min-width:0}.notif-banner-text{display:none}.topbar-user span:not(.topbar-avatar){display:none}.topbar-logout{flex-shrink:0;padding:4px 8px;font-size:.72rem;white-space:nowrap}.topbar img{max-width:26px;width:26px}.search-filters .filter-chip{font-size:.72rem;padding:4px 10px}.tc-credentials{font-size:.75rem;word-break:break-all}.page-title{font-size:1.05rem}}
 @media print{.topbar,.tabs-bar,.notif-panel,.save-indicator,.toast,.modal-overlay{display:none!important}.relatorio-grid{grid-template-columns:1fr!important}}
 
 .offline-banner{position:fixed;top:0;left:0;right:0;z-index:9999;background:#c0392b;color:#fff;text-align:center;padding:10px 16px;font-size:.88rem;font-weight:600;display:none;align-items:center;justify-content:center;gap:8px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
 .offline-banner.show{display:flex}
+</style>
+<style id="retoque-visual">
+/* ══ RETOQUE VISUAL — só aparência. Remover este bloco desfaz o estilo novo. ══ */
+:root{--text3:#7b8bae;--ease:cubic-bezier(.22,1,.36,1);color-scheme:dark}
+body.light{--text3:#56668a;--blue:#2563c9;--teal:#0b7a63;--green:#0b7a63;--yellow:#8f5f00;--red:#c53030;color-scheme:light}
+body.light .pill-blue{color:#1d4f9f}
+body.light tr:hover td{background:rgba(37,99,201,.035)}
+.page-content{min-height:0}
+.page-title{font-size:1.6rem;letter-spacing:-.01em;text-wrap:balance}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+*{scrollbar-width:thin;scrollbar-color:var(--bg4) transparent}
+
+/* barra superior e abas */
+.topbar{background:color-mix(in srgb,var(--bg2) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.notif-btn,.cfg-btn{width:34px;height:34px}
+.notif-btn{overflow:visible;transition:color .2s,border-color .2s}
+.notif-btn:hover{color:var(--text);border-color:var(--border2)}
+.notif-btn:hover svg{animation:sino .6s ease;transform-origin:50% 10%}
+.tab-btn{position:relative;border-bottom-color:transparent!important}
+.tab-btn::after{content:'';position:absolute;left:12px;right:12px;bottom:0;height:2px;border-radius:2px 2px 0 0;background:var(--grad);transform:scaleX(0);transition:transform .35s var(--ease)}
+.tab-btn.active::after{transform:scaleX(1)}
+.tab-btn:hover{color:var(--text)}
+.tab-btn.active{color:var(--blue);font-weight:600}
+.tab-btn:focus-visible{outline-offset:-3px}
+
+/* indicadores: 4 volumes na 1ª linha, 5 status na 2ª */
+.dash-metrics{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:10px;margin-bottom:20px}
+.dash-metrics>div{display:contents!important}
+.dash-metrics>div>.metric-card{grid-column:span 5}
+.dash-metrics>div+div>.metric-card{grid-column:span 4}
+.metric-card{padding:14px 16px;min-width:0}
+.metric-value{font-variant-numeric:lining-nums tabular-nums;line-height:1.15}
+
+/* superfícies e controles */
+.home-card,.patient-card,.therapist-card{transition:transform .3s var(--ease),border-color .25s,box-shadow .3s var(--ease)}
+.therapist-card:hover{border-color:var(--border2);transform:translateY(-2px);box-shadow:var(--shadow)}
+.home-card:hover,.home-card:focus-visible{border-color:rgba(79,142,247,.5);transform:translateY(-4px);box-shadow:0 14px 34px rgba(0,0,0,.28)}
+.home-card>div:first-child{transition:transform .35s var(--ease)}
+.home-card:hover>div:first-child{transform:scale(1.08)}
+button:not(:disabled):active,.filter-chip:active{scale:.97}
+.btn-primary:hover,.submit-btn:hover:not(:disabled){opacity:1;filter:brightness(1.08);transform:translateY(-1px);box-shadow:0 8px 20px rgba(45,160,200,.25)}
+.btn-primary,.submit-btn{text-shadow:0 1px 2px rgba(0,30,50,.35)}
+.fg input:focus,.fg select:focus,.fg textarea:focus,.search-input-wrap input:focus,.dev-textarea:focus,.dev-txt:focus{box-shadow:0 0 0 3px rgba(79,142,247,.18)}
+.fg input,.fg select,.fg textarea,.search-input-wrap input{transition:border-color .2s,box-shadow .2s}
+.filter-select{min-height:30px;max-width:100%}
+td{transition:background .15s}
+.sb .sd{display:none}
+#admin-table-body .sbt{width:28px!important;height:28px!important;font-size:.7rem!important}
+#admin-table-body .link-btn{padding:6px 4px}
+.link-btn:hover,.clear-btn:hover,.dev-link:hover{text-decoration:underline;text-underline-offset:3px}
+.pcf{flex-wrap:wrap}
+.pcf .link-btn{flex-basis:100%;text-align:right;padding-top:4px}
+.empty-state{grid-column:1/-1;padding:56px 20px;border:1px dashed var(--border2);border-radius:var(--r)}
+.toast{white-space:normal;width:max-content;max-width:calc(100vw - 32px);text-align:center}
+#mapa-corpo path{transition:filter .2s,fill .3s}
+#mapa-corpo path:hover{filter:brightness(1.35)}
+
+/* ── ANIMAÇÕES ── */
+/* login: o momento principal — a marca chega e “respira” */
+#screen-painel-login>div:not(.home-bg):not(.home-grid){animation:none!important}
+#screen-painel-login .home-logo-wrap{position:relative;isolation:isolate;animation:marca .9s var(--ease) backwards}
+#screen-painel-login .home-logo-wrap::before{content:'';position:absolute;inset:8px;border-radius:50%;z-index:-1;background:radial-gradient(circle,rgba(79,142,247,.24),rgba(45,212,170,.10) 45%,transparent 70%);animation:respirar 6s ease-in-out infinite}
+#screen-painel-login .home-logo-wrap img{animation:flutuar 6s ease-in-out 1s infinite}
+#screen-painel-login p,#screen-painel-login h1{animation:subir .6s var(--ease) .2s backwards}
+#screen-painel-login .home-card{animation:subir .6s var(--ease) .38s backwards}
+#screen-painel-login .home-card+.home-card{animation-delay:.47s}
+#screen-painel-login .home-bg{animation:aurora 14s ease-in-out infinite alternate}
+/* troca de aba (sem manter transform depois, para não afetar menus fixos) */
+.page.active{animation:subir .35s var(--ease) backwards}
+/* barras que se preenchem */
+.pfill,.rel-progress-fill,#admin-table-body td:nth-child(3) div div div,#mapa-corpo div[style*="background:var(--teal)"]{transform-origin:left;animation:encher .8s var(--ease) backwards}
+/* respostas a ações */
+.notif-panel.open{animation:descer .25s var(--ease);transform-origin:top right}
+.modal-overlay.open{animation:aparecer .2s ease}
+.modal{animation:folha .35s var(--ease)}
+.cfg-panel{transition:right .35s var(--ease),visibility .35s}
+.cfg-panel:not(.open){visibility:hidden;box-shadow:none}
+.dev-history-body.open{overflow-y:auto}
+#alerta-risco>div{animation:subir .4s var(--ease) backwards}
+
+@keyframes subir{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes aparecer{from{opacity:0}to{opacity:1}}
+@keyframes folha{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes descer{from{opacity:0;transform:translateY(-8px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes marca{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:none}}
+@keyframes respirar{0%,100%{transform:scale(.9);opacity:.6}50%{transform:scale(1.18);opacity:1}}
+@keyframes flutuar{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes aurora{from{opacity:.7;transform:scale(1)}to{opacity:1;transform:scale(1.12)}}
+@keyframes encher{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes sino{25%{transform:rotate(14deg)}50%{transform:rotate(-11deg)}75%{transform:rotate(6deg)}}
+
+/* janelas centralizadas em telas grandes (folha inferior no celular) */
+@media(min-width:701px){
+  .modal-overlay{align-items:center;padding:24px}
+  .modal{border-radius:18px;max-height:calc(100vh - 48px);animation-name:descer}
+}
+@media(max-width:700px){
+  .dash-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dash-metrics>div>.metric-card,.dash-metrics>div+div>.metric-card{grid-column:span 1}
+  .dash-metrics>div+div>.metric-card:last-child{grid-column:1/-1}
+  .page-title{font-size:1.25rem;margin-bottom:16px}
+  .tabs-bar{scroll-padding:0 24px}
+  .data-card-header{padding:14px}
+  /* 16px evita o zoom automático do iPhone ao tocar num campo */
+  .fg input,.fg select,.fg textarea,.search-input-wrap input{font-size:16px}
+  td,th{padding-left:10px;padding-right:10px}
+  .cfg-panel{width:min(320px,88vw)}
+}
+@media(max-width:380px){.home-cards{grid-template-columns:1fr!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+@media print{*{animation:none!important}}
 </style>
 </head>
 <body>
@@ -397,14 +508,14 @@ tr:hover td{background:rgba(255,255,255,.015)}
     <h1 style="font-family:'Playfair Display',serif;font-size:2rem;font-weight:700;color:var(--text);margin-bottom:6px">Transformar</h1>
     <p style="font-size:.86rem;color:var(--text2);margin-bottom:40px;font-weight:300">Selecione seu perfil de acesso</p>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px" class="home-cards">
-      <div class="home-card" onclick="promptAdminPwd()" style="text-align:center;padding:32px 20px">
+      <div class="home-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="promptAdminPwd()" style="text-align:center;padding:32px 20px">
         <div style="width:56px;height:56px;border-radius:14px;background:rgba(79,142,247,.1);border:1px solid rgba(79,142,247,.2);display:flex;align-items:center;justify-content:center;margin:0 auto 16px">
           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#4f8ef7" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
         </div>
         <div style="font-size:.95rem;font-weight:700;color:var(--text);margin-bottom:4px">Administrador</div>
         <div style="font-size:.75rem;color:var(--text2)">Gestão de pacientes e terapeutas</div>
       </div>
-      <div class="home-card" onclick="openTherapistLogin()" style="text-align:center;padding:32px 20px">
+      <div class="home-card" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="openTherapistLogin()" style="text-align:center;padding:32px 20px">
         <div style="width:56px;height:56px;border-radius:14px;background:rgba(45,212,170,.1);border:1px solid rgba(45,212,170,.2);display:flex;align-items:center;justify-content:center;margin:0 auto 16px">
           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#2dd4aa" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
         </div>
@@ -424,7 +535,7 @@ tr:hover td{background:rgba(255,255,255,.015)}
       <div id="notif-perm-banner-admin" style="display:none;background:rgba(79,142,247,.12);border:1px solid rgba(79,142,247,.3);border-radius:8px;padding:5px 12px;font-size:.74rem;color:var(--blue);cursor:pointer;display:flex;align-items:center;gap:6px" onclick="ativarNotificacoes('admin')">
         🔔 Ativar notificações
       </div>
-      <button class="notif-btn" onclick="toggleNotifPanel('admin')">&#9679;<span class="notif-dot" id="notif-dot-admin"></span></button>
+      <button class="notif-btn" onclick="toggleNotifPanel('admin')" aria-label="Notificações" title="Notificações"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="notif-dot" id="notif-dot-admin"></span></button>
       <button class="cfg-btn" onclick="openCfgPanel()" title="Acessibilidade">⚙</button>
       <div class="topbar-user"><div class="topbar-avatar">AD</div><span>Admin</span></div>
       <button class="topbar-logout" onclick="AUTH_TOKEN=null;try{clearSavedSession();}catch(e){}goHome()">Sair</button>
@@ -445,7 +556,7 @@ tr:hover td{background:rgba(255,255,255,.015)}
       <div class="page-title">Dashboard</div>
       <div id="alerta-risco"></div>
       <div class="reset-banner"><span><span class="sync-badge">● Neon</span></span><div style="display:flex;gap:8px"><button class="btn-secondary" style="font-size:.76rem;padding:6px 14px" onclick="refreshAdmin()">↻ Sincronizar</button></div></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px">
+      <div class="dash-metrics">
         <!-- coluna esquerda: volumes -->
         <div style="display:flex;flex-direction:column;gap:10px">
           <div class="metric-card" style="flex:1"><div class="metric-label">Pacientes individuais</div><div class="metric-value" id="m-total">0</div><div class="metric-accent"></div></div>
@@ -503,7 +614,6 @@ tr:hover td{background:rgba(255,255,255,.015)}
       </div>
     </div>
 
-    </div>
 
     <div class="page" id="page-admin-fichas">
       <div class="page-title">Fichas de Triagem</div>
@@ -631,7 +741,7 @@ tr:hover td{background:rgba(255,255,255,.015)}
       <div id="notif-perm-banner-t" style="display:none;background:rgba(79,142,247,.12);border:1px solid rgba(79,142,247,.3);border-radius:8px;padding:5px 12px;font-size:.74rem;color:var(--blue);cursor:pointer;display:flex;align-items:center;gap:6px" onclick="ativarNotificacoes('t')">
         🔔 Ativar notificações
       </div>
-      <button class="notif-btn" onclick="toggleNotifPanel('t')">&#9679;<span class="notif-dot" id="notif-dot-t"></span></button>
+      <button class="notif-btn" onclick="toggleNotifPanel('t')" aria-label="Notificações" title="Notificações"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="notif-dot" id="notif-dot-t"></span></button>
       <button class="cfg-btn" onclick="openCfgPanel()" title="Acessibilidade">⚙</button>
       <div class="topbar-user"><div class="topbar-avatar" id="t-avatar-header">?</div><span id="t-name-header">Terapeuta</span></div>
       <button class="topbar-logout" onclick="logoutTherapist()">Sair</button>
@@ -921,11 +1031,6 @@ tr:hover td{background:rgba(255,255,255,.015)}
   <div class="modal-body"><p style="font-size:.76rem;color:var(--text2);margin-bottom:12px">Clique em uma sessão para expandir.</p><div id="dev-history-list"></div></div>
 </div></div>
 
-<div class="notif-panel" id="notif-panel-admin"><div class="notif-panel-header"><h4>Notificações</h4><button onclick="closeNotifPanel('admin')">✕</button></div><div class="notif-list" id="notif-list-admin"></div></div>
-<div class="notif-panel" id="notif-panel-t"><div class="notif-panel-header"><h4>Notificações</h4><button onclick="closeNotifPanel('t')">✕</button></div><div class="notif-list" id="notif-list-t"></div></div>
-<div class="toast" id="toast"></div>
-
-<!-- BOTÃO FLUTUANTE --!>
 <div class="notif-panel" id="notif-panel-admin"><div class="notif-panel-header"><h4>Notificações</h4><button onclick="closeNotifPanel('admin')">✕</button></div><div class="notif-list" id="notif-list-admin"></div></div>
 <div class="notif-panel" id="notif-panel-t"><div class="notif-panel-header"><h4>Notificações</h4><button onclick="closeNotifPanel('t')">✕</button></div><div class="notif-list" id="notif-list-t"></div></div>
 <div class="toast" id="toast"></div>
