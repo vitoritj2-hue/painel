@@ -89,9 +89,10 @@ export default async function handler(req, res) {
       });
       const sets = keys.map((k, i) => `"${k}" = $${i + 1}`).join(', ');
       vals.push(id);
-      const queryStr = `UPDATE ${t} SET ${sets} WHERE id = $${vals.length}`;
+      const queryStr = `UPDATE ${t} SET ${sets} WHERE id = $${vals.length} RETURNING id`;
+      let updated;
       try {
-        await sql(queryStr, vals);
+        updated = await sql(queryStr, vals);
       } catch (e) {
         // Auto-migrate: if a column is missing, create it and retry
         if (e.message && e.message.includes('does not exist')) {
@@ -102,8 +103,12 @@ export default async function handler(req, res) {
               : 'TEXT';
             await sql(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS "${k}" ${colType}`);
           }
-          await sql(queryStr, vals);
+          updated = await sql(queryStr, vals);
         } else { throw e; }
+      }
+      // Nenhuma linha atualizada = registro inexistente (id/tabela errados): avisa em vez de fingir sucesso
+      if (!updated || updated.length === 0) {
+        return res.status(404).json({ data: null, error: 'Registro não encontrado: nada foi atualizado.' });
       }
       return res.json({ data: null, error: null });
     }

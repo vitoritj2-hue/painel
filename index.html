@@ -372,6 +372,28 @@ tr:hover td{background:rgba(255,255,255,.015)}
 .offline-banner{position:fixed;top:0;left:0;right:0;z-index:9999;background:#c0392b;color:#fff;text-align:center;padding:10px 16px;font-size:.88rem;font-weight:600;display:none;align-items:center;justify-content:center;gap:8px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
 .offline-banner.show{display:flex}
 </style>
+<style id="terapeuta-hoje">
+.hj-data{font-size:.82rem;color:var(--text2);margin:-14px 0 18px}
+.hj-proxima{background:var(--bg2);border:1px solid var(--blue);border-radius:var(--r,12px);padding:18px 20px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center}
+.hj-hora{font-size:2.2rem;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;line-height:1.1}
+.hj-info{flex:1;min-width:180px;overflow-wrap:anywhere}
+.hj-info small,.hj-item small{display:block;font-size:.74rem;color:var(--text2);margin-top:2px}
+.hj-info strong{display:block;font-size:1rem;color:var(--text)}
+.hj-sec{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r,12px);margin-bottom:16px}
+.hj-sec h2{font-size:.86rem;color:var(--text);padding:14px 18px;border-bottom:1px solid var(--border)}
+.hj-item{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 18px;border-bottom:1px solid var(--border);font-size:.84rem;color:var(--text)}
+.hj-item:last-child{border-bottom:0}
+.hj-item>div:first-child{flex:1;min-width:170px;overflow-wrap:anywhere}
+.hj-item.passou{opacity:.65}
+.hj-acoes{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.hj-btn{display:inline-flex;align-items:center;min-height:34px;padding:6px 12px;border-radius:8px;border:1px solid var(--border2);background:var(--bg3);color:var(--text);font-size:.76rem;font-weight:600;text-decoration:none;cursor:pointer}
+.hj-btn:hover{border-color:var(--blue)}
+.hj-btn.zap{border-color:var(--teal);color:var(--teal)}
+.hj-vazio{padding:16px 18px;font-size:.8rem;color:var(--text2)}
+.hj-sem{font-size:.72rem;color:var(--text3)}
+.hj-alerta{font-size:.74rem;color:var(--yellow);border:1px solid var(--yellow);border-radius:8px;padding:7px 10px;margin-bottom:10px}
+.hj-card-zap{padding:0 16px 12px}
+</style>
 <style id="retoque-visual">
 /* ══ RETOQUE VISUAL — só aparência. Remover este bloco desfaz o estilo novo. ══ */
 :root{--text3:#7b8bae;--ease:cubic-bezier(.22,1,.36,1);color-scheme:dark}
@@ -748,8 +770,9 @@ td{transition:background .15s}
     </div>
   </div>
   <div class="tabs-bar" id="therapist-tabs">
+    <button class="tab-btn active" onclick="switchTab('t','hoje',this);renderHoje()">Hoje</button>
     <button class="tab-btn" onclick="switchTab('t','perfil',this);initPerfil()">Meu Perfil</button>
-    <button class="tab-btn active" onclick="switchTab('t','pacientes',this)">Pacientes</button>
+    <button class="tab-btn" onclick="switchTab('t','pacientes',this);renderTherapistCards()">Pacientes</button>
     <button class="tab-btn" onclick="switchTab('t','agenda',this);initCal('t')">Agenda</button>
     <button class="tab-btn" onclick="switchTab('t','relatorio',this);renderRelatorioList('t')">Relatórios</button>
     <button class="tab-btn" onclick="switchTab('t','obs',this)">Observações</button>
@@ -883,7 +906,8 @@ td{transition:background .15s}
         </div>
       </div>
     </div>
-    <div class="page active" id="page-t-pacientes"><div class="page-title">Meus Pacientes</div><div id="therapist-cards-container" class="patients-grid"></div></div>
+    <div class="page active" id="page-t-hoje"><h1 class="page-title">Hoje</h1><div id="hoje-corpo"></div></div>
+    <div class="page" id="page-t-pacientes"><div class="page-title">Meus Pacientes</div><div id="therapist-cards-container" class="patients-grid"></div></div>
     <div class="page" id="page-t-agenda">
       <div class="page-title">Minha Agenda</div>
       <div class="cal-card"><div class="cal-nav-row"><button class="cal-arrow" id="btn-prev-t">‹</button><span class="cal-nav-title" id="cal-t-title"></span><button class="cal-arrow" id="btn-next-t">›</button></div><div class="cal-weekdays" id="cal-wd-t"></div><div class="cal-grid" id="cal-grid-t"></div></div>
@@ -1191,6 +1215,21 @@ function showSaveIndicator(){const el=document.getElementById('save-indicator');
 const MONTHS=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const WDS=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 
+// ══ RASCUNHO DAS DEVOLUTIVAS ══
+// Guarda no aparelho o que o terapeuta digitou ate o servidor confirmar que salvou,
+// para nao perder texto se o envio falhar, a tela for redesenhada ou o app for fechado.
+let _lastDbError='';
+const DEV_DRAFT_PREFIX='ptt_rascunho:',DEV_DRAFT_TTL=7*24*60*60*1000;
+function _devDraftKey(pid,n){return DEV_DRAFT_PREFIX+((currentTherapist&&currentTherapist.id)||'admin')+':'+pid+':'+n;}
+function devDraftPut(pid,n,txt){try{localStorage.setItem(_devDraftKey(pid,n),JSON.stringify({em:Date.now(),txt:String(txt)}));}catch(e){}}
+function devDraftGet(pid,n){try{const k=_devDraftKey(pid,n),r=JSON.parse(localStorage.getItem(k)||'null');if(!r||typeof r.txt!=='string')return null;if(Date.now()-r.em>DEV_DRAFT_TTL){localStorage.removeItem(k);return null;}return r.txt;}catch(e){return null;}}
+function devDraftClear(pid,n){try{localStorage.removeItem(_devDraftKey(pid,n));}catch(e){}}
+function devDraftPurge(){try{Object.keys(localStorage).filter(k=>k.startsWith(DEV_DRAFT_PREFIX)).forEach(k=>{let r=null;try{r=JSON.parse(localStorage.getItem(k)||'null');}catch(e){}if(!r||Date.now()-r.em>DEV_DRAFT_TTL)localStorage.removeItem(k);});}catch(e){}}
+function escHtml(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+devDraftPurge();
+// Se o app for para segundo plano com o cursor num campo de devolutiva, dispara o salvamento.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)return;const a=document.activeElement;if(a&&a.classList&&a.classList.contains('dev-txt')){try{a.dispatchEvent(new Event('change',{bubbles:true}));}catch(e){}}});
+
 // ══ DB OPS ══
 async function dbUpdate(table,id,fields){
   // Serialize arrays/objects to JSON strings for JSONB columns
@@ -1199,7 +1238,7 @@ async function dbUpdate(table,id,fields){
     safeFields[k]=(Array.isArray(v)||(v!==null&&typeof v==='object'))?JSON.stringify(v):v;
   }
   const{error}=await db.from(table).update(safeFields).eq('id',id);
-  if(error){console.error('[dbUpdate] '+table+':',error);showToast('⚠️ Erro: '+String(error).slice(0,80));return false;}
+  if(error){console.error('[dbUpdate] '+table+':',error);_lastDbError=String(error);showToast('⚠️ Erro: '+String(error).slice(0,80));return false;}
   showSaveIndicator();return true;
 }
 async function dbInsert(table,data){
@@ -1597,7 +1636,7 @@ function startNotifPolling(){
         sendDeviceNotif('Novo casal: '+(c.p1_nome||'?')+' & '+(c.p2_nome||'?'),'Você recebeu uma nova ficha de casal.',null);
         novos++;
       }
-      if(novos){renderNotifPanel('t');renderTherapistCards();updateMetrics();}
+      if(novos){renderNotifPanel('t');const _ae=document.activeElement;if(!(_ae&&_ae.classList&&_ae.classList.contains('dev-txt')))renderTherapistCards();updateMetrics();}
     }catch(e){console.warn('Poll terapeuta erro:',e);}
   },20000);
 }
@@ -2832,6 +2871,7 @@ function myPatients(){
   return [...indiv, ...casal];
 }
 function renderTherapistCards(){
+  renderHoje();
   const c=document.getElementById('therapist-cards-container');if(!c)return;
   const mine=myPatients();
   if(!mine.length){c.innerHTML='<div class="empty-state"><div class="es-icon">◎</div><p>Nenhum paciente atribuído ainda.</p></div>';return;}
@@ -2840,7 +2880,7 @@ function renderTherapistCards(){
   c.innerHTML=sorted.map(p=>{
     const pct=Math.round((p.sessoes/6)*100),ic={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)',inativo:'#94a3b8'}[p.status]||'var(--yellow)',bc={espera:'ay',andamento:'ab',pausado:'ar',finalizado:'ag',inativo:'ai'};
     const btns=['espera','andamento','pausado','finalizado','inativo'].map(s=>'<button class="sbt'+(p.status===s?' '+bc[s]:'')+'" title="'+(s==='espera'?'⏳ Espera':s==='andamento'?'▶️ Em andamento':s==='pausado'?'⏸️ Pausado':s==='finalizado'?'✅ Finalizado':'💤 Inativo')+'" onclick="setStatus(\''+p.id+'\',\''+s+'\')">'+(s==='espera'?'⏳':s==='andamento'?'▶️':s==='pausado'?'⏸️':s==='finalizado'?'✅':'💤')+'</button>').join('');
-    const next=appointments.filter(a=>a.patientId===p.id).sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time))[0];
+    const next=_hjProxima(p.id);
     const dots=[1,2,3,4,5,6].map(i=>'<div class="sess-dot'+(i<=p.sessoes?' done':'')+(i===p.sessoes&&p.sessoes<6?' current':'')+'"></div>').join('');
     return'<div class="patient-card" style="'+(p.status==="finalizado"?'opacity:.72;border-color:var(--teal)':p.status==="inativo"?'opacity:.45;border-color:#94a3b8;filter:grayscale(.5)':'')+'"><div class="pch"><div class="p-avatar">'+initials(p.nome)+'</div><div class="p-info"><h4>'+p.nome+'</h4><p>'+p.tipo+' · '+((p.sintomas||[])[0]||p.queixa.slice(0,22))+'</p></div><div class="p-ind" style="background:'+ic+'"></div></div>'
     +'<div class="pcb"><div class="sess-row"><span class="sess-lbl">Sessões</span><span class="sess-cnt">'+p.sessoes+'/6</span></div>'
@@ -2848,19 +2888,110 @@ function renderTherapistCards(){
     +'<div class="sess-controls"><button class="sess-btn" onclick="changeSessoes(\''+p.id+'\',-1)" '+(p.sessoes<=0?'disabled':'')+'>−</button><div class="sess-dots">'+dots+'</div><button class="sess-btn" onclick="changeSessoes(\''+p.id+'\',1)" '+(p.sessoes>=6?'disabled':'')+'>+</button></div>'
     +(p.sessoes>=6?'<div style="font-size:.7rem;color:var(--teal);font-weight:600;margin-bottom:9px;text-align:center">Contrato concluído</div>':'')
     +(next?'<div style="font-size:.7rem;color:var(--blue);margin-bottom:9px">Próxima: '+fmtDate(next.date)+' às '+next.time+'</div>':'<div style="font-size:.7rem;color:var(--text3);margin-bottom:9px">Sem sessão agendada</div>')
-    +'<div class="dev-lbl">Devolutiva <button class="dev-link" onclick="openDevHistory(\''+p.id+'\')">Histórico →</button></div>'
-    +'<textarea class="dev-txt" placeholder="Devolutiva da sessão '+(p.sessoes||1)+'..." onchange="updateDev(\''+p.id+'\',this.value,'+(p.sessoes||1)+')">'+((p.devolutivas&&p.devolutivas[String(p.sessoes||1)])||'')+'</textarea>'
-    +'</div><div class="pcf">'+btns+'<button class="link-btn" style="margin-left:auto;font-size:.72rem;color:var(--blue)" onclick="openFicha(\''+p.id+'\')">📋 Ver ficha completa</button></div></div>';
+    +(_hjParado(p)?'<div class="hj-alerta">⚠️ Acompanhamento parado: sem próxima sessão agendada</div>':'')
+    +_devCardHtml(p)
+    +'</div>'+(next||(['espera','andamento'].includes(p.status)&&(Number(p.sessoes)||0)<6)?'<div class="hj-card-zap hj-acoes">'+_hjZap(p,next)+'</div>':'')+'<div class="pcf">'+btns+'<button class="link-btn" style="margin-left:auto;font-size:.72rem;color:var(--blue)" onclick="openFicha(\''+p.id+'\')">📋 Ver ficha completa</button></div></div>';
   }).join('');
 }
 async function changeSessoes(id,delta){const f=findFicha(id);if(!f)return;const p=f.rec;const n=Math.min(6,Math.max(0,(p.sessoes||0)+delta));if(n===p.sessoes)return;p.sessoes=n;if(n>=6&&p.status!=='finalizado'&&p.status!=='inativo')p.status='finalizado';else if(n>=1&&p.status==='espera')p.status='andamento';else if(n===0&&p.status==='andamento')p.status='espera';const ok=await dbUpdate(f.table,id,{sessoes:n,status:p.status});if(ok){renderTherapistCards();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();showToast(delta>0?'✓ Sessão '+n+'/6 registrada! Status: '+(p.status==='andamento'?'▶️ Em andamento':p.status):'Sessão removida ('+n+'/6)');}}
 async function setStatus(id,s){const f=findFicha(id);if(!f)return;f.rec.status=s;const ok=await dbUpdate(f.table,id,{status:s});if(ok){renderTherapistCards();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();showToast('✓ Status atualizado!');}}
 async function setStatusAdmin(id,s){const f=findFicha(id);if(!f)return;f.rec.status=s;const ok=await dbUpdate(f.table,id,{status:s});if(ok){applyFilters();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();showToast('✓ Status atualizado!');}}
-async function updateDev(id,v,n){const f=findFicha(id);if(!f)return;const p=f.rec;p.devolutiva=v;if(!p.devolutivas)p.devolutivas={};if(n)p.devolutivas[String(n)]=v;const ok=await dbUpdate(f.table,id,{devolutiva:v,devolutivas:p.devolutivas});if(ok)showToast('✓ Devolutiva salva!');}
+async function updateDev(id,v,n){
+  const f=findFicha(id);if(!f)return;const p=f.rec;
+  if(!p.devolutivas)p.devolutivas={};
+  const key=String(n),oldDev=p.devolutiva,oldVal=p.devolutivas[key];
+  devDraftPut(id,n,v);
+  p.devolutiva=v;if(n)p.devolutivas[key]=v;
+  const ok=await dbUpdate(f.table,id,{devolutiva:v,devolutivas:p.devolutivas});
+  if(ok){devDraftClear(id,n);showToast('✓ Devolutiva salva!');}
+  else{
+    // nao deixa a tela fingir que salvou: desfaz a copia em memoria, o texto segue no rascunho
+    p.devolutiva=oldDev;if(n){if(oldVal===undefined)delete p.devolutivas[key];else p.devolutivas[key]=oldVal;}
+    showToast('⚠️ Não salvou: '+_lastDbError.slice(0,70)+'. Seu texto está guardado neste aparelho; toque em 💾 Salvar para tentar de novo.');
+  }
+}
+function _devCardHtml(p){
+  const n=p.sessoes||1,saved=(p.devolutivas&&p.devolutivas[String(n)])||'',dr=devDraftGet(p.id,n),hasDr=dr!==null&&dr!==saved,txt=hasDr?dr:saved;
+  return '<div class="dev-lbl">Devolutiva · Sessão '+n+(p.sessoes?'':' <span style="font-weight:400;color:var(--text3)">(ainda não registrada)</span>')+' <button class="dev-link" onclick="openDevHistory(\''+p.id+'\')">Histórico →</button></div>'
+    +(hasDr?'<div style="font-size:.7rem;color:var(--yellow);margin-bottom:4px">⚠️ Texto ainda não enviado ao servidor. Toque em Salvar.</div>':'')
+    +'<textarea class="dev-txt" id="dev-ta-'+p.id+'" placeholder="Devolutiva da sessão '+n+'..." oninput="devDraftPut(\''+p.id+'\','+n+',this.value)" onchange="updateDev(\''+p.id+'\',this.value,'+n+')">'+escHtml(txt)+'</textarea>'
+    +'<div style="display:flex;justify-content:flex-end;margin-top:4px"><button class="link-btn" style="font-size:.72rem;color:var(--blue)" onclick="updateDev(\''+p.id+'\',document.getElementById(\'dev-ta-'+p.id+'\').value,'+n+')">💾 Salvar devolutiva</button></div>';
+}
 function renderObsList(){const c=document.getElementById('obs-list');if(!c)return;const mine=myPatients();if(!mine.length){c.innerHTML='<p style="color:var(--text3);font-size:.82rem">Nenhum paciente atribuído.</p>';return;}c.innerHTML=mine.map(p=>'<div><div style="font-weight:600;font-size:.86rem;margin-bottom:6px;color:var(--text)">'+p.nome+' <span style="font-weight:400;color:var(--text2);font-size:.74rem">— '+p.tipo+'</span></div><textarea style="width:100%;background:var(--bg3);border:1px solid var(--border2);color:var(--text);border-radius:8px;padding:9px 11px;font-size:.8rem;resize:vertical;min-height:64px;outline:none;transition:border-color .2s" onfocus="this.style.borderColor=\'var(--blue)\'" onblur="this.style.borderColor=\'var(--border2)\'" onchange="updateObs(\''+p.id+'\',this.value)">'+p.obs+'</textarea></div>').join('');}
 async function updateObs(id,v){const f=findFicha(id);if(f){f.rec.obs=v;await dbUpdate(f.table,id,{obs:v});}}
 
 // ══ CALENDÁRIO ══
+// ══ TELA HOJE · WHATSAPP · ACOMPANHAMENTO PARADO (terapeuta) ══
+function _hjAgora(){const d=new Date();return{d,dia:dateKey(d.getFullYear(),d.getMonth(),d.getDate()),hora:pad(d.getHours())+':'+pad(d.getMinutes())};}
+const _hjOrdem=(a,b)=>String(a.date).localeCompare(String(b.date))||String(a.time||'').localeCompare(String(b.time||''));
+function _hjFutura(a,n){return a.date>n.dia||(a.date===n.dia&&String(a.time||'').slice(0,5)>=n.hora);}
+function _hjProxima(pid){const n=_hjAgora();return appointments.filter(a=>a.patientId===pid&&_hjFutura(a,n)).sort(_hjOrdem)[0]||null;}
+function _hjParado(p){return p.status==='andamento'&&(Number(p.sessoes)||0)<6&&!_hjProxima(p.id);}
+function _hjPendentes(p){
+  if(p.status==='inativo')return[];
+  const dv=p.devolutivas||{},feitas=Math.min(6,Number(p.sessoes)||0),f=[];
+  // mesma regra do histórico: o campo antigo "devolutiva" vale para a sessão 1
+  for(let i=1;i<=feitas;i++){const t=dv[String(i)]||(i===1?p.devolutiva:'');if(!String(t||'').trim())f.push(i);}
+  return f;
+}
+function _hjDia(ds){
+  const n=_hjAgora();if(ds===n.dia)return'hoje';
+  const am=new Date(n.d.getFullYear(),n.d.getMonth(),n.d.getDate()+1);
+  if(ds===dateKey(am.getFullYear(),am.getMonth(),am.getDate()))return'amanhã';
+  const[y,m,d]=ds.split('-').map(Number);
+  return new Date(y,m-1,d).toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit'});
+}
+function _hjNumero(tel){
+  let d=String(tel||'').replace(/\D/g,'');
+  if((d.length===12||d.length===13)&&d.startsWith('55'))d=d.slice(2);
+  return d.length===10||d.length===11?'55'+d:null;
+}
+// A mensagem não leva queixa, sintomas, observações nem outro dado clínico.
+function _hjMensagem(nome,ap){
+  const eu=(currentTherapist&&(currentTherapist.nomeExibicao||currentTherapist.nome))||'';
+  const ola=(nome?'Olá, '+nome+'!':'Olá!')+' Aqui é '+eu+', do Projeto Transformar. ';
+  if(!ap)return ola+'Podemos combinar o horário da nossa próxima sessão?';
+  const modo=ap.mode?' ('+String(ap.mode).toLowerCase()+')':'';
+  return ola+'Passando para confirmar nossa sessão '+(/^(hoje|amanhã)$/.test(_hjDia(ap.date))?_hjDia(ap.date):'de '+_hjDia(ap.date))+' às '+String(ap.time).slice(0,5)+modo+'. Você confirma?';
+}
+function _hjZap(p,ap){
+  const primeiro=n=>String(n||'').trim().split(/\s+/)[0]||'';
+  // infantil: o telefone pode ser do responsável, então a saudação não cita nome
+  const alvos=p._isCasal?[[p.p1_telefone,primeiro(p.p1_nome)],[p.p2_telefone,primeiro(p.p2_nome)]]:[[p.tel,p.tipo==='Infantil'?'':primeiro(p.nome)]];
+  const links=alvos.map(([tel,nome])=>{const num=_hjNumero(tel);if(!num)return'';
+    return'<a class="hj-btn zap" target="_blank" rel="noopener noreferrer" href="'+_mapaEsc('https://wa.me/'+num+'?text='+encodeURIComponent(_hjMensagem(nome,ap)))+'">'+(ap?'Confirmar':'Combinar horário')+' no WhatsApp'+(p._isCasal&&nome?' ('+_mapaEsc(nome)+')':'')+'</a>';}).join('');
+  return links||'<span class="hj-sem">Sem telefone válido na ficha</span>';
+}
+function _hjAcao(rotulo,fn,id){return'<button type="button" class="hj-btn" data-id="'+_mapaEsc(id)+'" onclick="'+fn+'(this.dataset.id)">'+rotulo+'</button>';}
+function agendarDeHoje(pid){
+  const aba=[...document.querySelectorAll('#therapist-tabs .tab-btn')].find(b=>b.textContent.trim()==='Agenda');
+  switchTab('t','agenda',aba);initCal('t');selectDay('t',_hjAgora().dia);
+  const sel=document.getElementById('appt-patient');if(sel){sel.value=pid;sel.scrollIntoView({block:'center'});sel.focus({preventScroll:true});}
+  showToast('Escolha o dia e o horário no calendário.');
+}
+function renderHoje(){
+  const box=document.getElementById('hoje-corpo');if(!box)return;
+  if(!currentTherapist){box.innerHTML='';return;}
+  const n=_hjAgora(),meus=myPatients(),porId=new Map(meus.map(p=>[p.id,p]));
+  const minhas=appointments.filter(a=>porId.has(a.patientId)).sort(_hjOrdem);
+  const hoje=minhas.filter(a=>a.date===n.dia),prox=minhas.find(a=>_hjFutura(a,n));
+  const nome=a=>_mapaEsc(porId.get(a.patientId).nome),hora=a=>_mapaEsc(String(a.time||'').slice(0,5));
+  const secao=(titulo,itens,vazio)=>'<section class="hj-sec"><h2>'+titulo+'</h2>'+(itens.length?itens.join(''):'<div class="hj-vazio">'+vazio+'</div>')+'</section>';
+  let h='<div class="hj-data">'+n.d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})+'</div>';
+  if(prox){const p=porId.get(prox.patientId);
+    h+='<div class="hj-proxima"><div><div class="hj-hora">'+hora(prox)+'</div><small class="hj-sem">'+_hjDia(prox.date)+'</small></div><div class="hj-info"><small>Próxima sessão</small><strong>'+nome(prox)+'</strong><small>'+_mapaEsc(prox.mode||'')+(prox.obs?' · '+_mapaEsc(prox.obs):'')+'</small></div><div class="hj-acoes">'+_hjZap(p,prox)+_hjAcao('Ver ficha','openFicha',p.id)+'</div></div>';
+  }
+  h+=secao('Sessões de hoje ('+hoje.length+')',hoje.map(a=>{const p=porId.get(a.patientId),passou=!_hjFutura(a,n);
+    return'<div class="hj-item'+(passou?' passou':'')+'"><div><strong>'+hora(a)+' · '+nome(a)+'</strong><small>'+_mapaEsc(a.mode||'')+(passou?' · horário já passou':'')+'</small></div><div class="hj-acoes">'+(passou?'':_hjZap(p,a))+_hjAcao('Ver ficha','openFicha',p.id)+'</div></div>';}),'Nenhuma sessão agendada para hoje.');
+  const pend=meus.map(p=>[p,_hjPendentes(p)]).filter(x=>x[1].length);
+  h+=secao('Devolutivas pendentes ('+pend.reduce((t,x)=>t+x[1].length,0)+')',pend.map(([p,f])=>'<div class="hj-item"><div><strong>'+_mapaEsc(p.nome)+'</strong><small>'+(f.length>1?'Sessões ':'Sessão ')+f.join(', ')+'</small></div><div class="hj-acoes">'+_hjAcao('Escrever devolutiva','openDevHistory',p.id)+'</div></div>'),'Nenhuma devolutiva pendente.');
+  const parados=meus.filter(_hjParado);
+  h+=secao('Acompanhamento parado ('+parados.length+')',parados.map(p=>'<div class="hj-item"><div><strong>'+_mapaEsc(p.nome)+'</strong><small>Em andamento, sem próxima sessão agendada</small></div><div class="hj-acoes">'+_hjZap(p,null)+_hjAcao('Agendar','agendarDeHoje',p.id)+'</div></div>'),'Todos os pacientes em andamento têm próxima sessão ou já completaram as 6.');
+  box.innerHTML=h;
+}
+// atualiza "próxima sessão" e "horário já passou" enquanto a tela fica aberta
+setInterval(()=>{if(currentTherapist&&document.querySelector('#page-t-hoje.active'))renderHoje();},60000);
+
 const pColors=['pill-blue','pill-green','pill-yellow','pill-red'];
 function pColor(pid){return pColors[patients.findIndex(p=>p.id===pid)%pColors.length]||'pill-blue';}
 function buildCal(prefix){
@@ -2957,15 +3088,16 @@ function renderDevHistoryList(p){
   if(p.devolutiva&&!p.devolutivas[1])p.devolutivas[1]=p.devolutiva;
   const pa=appointments.filter(a=>a.patientId===p.id).sort((a,b)=>a.date.localeCompare(b.date));
   list.innerHTML=Array.from({length:6},(_,i)=>{
-    const n=i+1, done=n<=p.sessoes, txt=p.devolutivas[String(n)]||'', apt=pa[n-1];
-    const temDev=txt.trim().length>0;
+    const n=i+1, done=n<=p.sessoes, savedTxt=p.devolutivas[String(n)]||'', apt=pa[n-1];
+    const _dr=done?devDraftGet(p.id,n):null, hasDr=_dr!==null&&_dr!==savedTxt, txt=hasDr?_dr:savedTxt;
+    const temDev=savedTxt.trim().length>0, showView=done&&temDev&&!hasDr;
     const pid=p.id;
-    const safeText=txt.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>');
-    const viewHtml=done&&temDev
+    const safeText=savedTxt.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>');
+    const viewHtml=showView
       ? '<div class="dev-text-view" id="dev-view-'+n+'" style="white-space:pre-wrap;padding:10px 12px;font-size:.82rem;line-height:1.6;color:var(--text2);background:var(--bg2);border-radius:8px;margin-bottom:8px">'+safeText+'</div>'
       : '';
-    const taStyle='display:'+(done&&temDev?'none':'block');
-    const rowStyle='display:'+(done&&temDev?'none':'flex');
+    const taStyle='display:'+(showView?'none':'block');
+    const rowStyle='display:'+(showView?'none':'flex');
     const editBtn=done
       ? '<button class="dev-edit-btn" id="dev-edit-btn-'+n+'" onclick="event.stopPropagation();enableDevEdit('+n+',\''+pid+'\')" title="Editar devolutiva" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:3px 8px;cursor:pointer;font-size:.75rem;color:var(--text3);margin-right:4px">✏️ Editar</button>'
       : '';
@@ -2977,14 +3109,14 @@ function renderDevHistoryList(p){
         +'<div class="dev-sessao-num '+(done?'':'empty')+'">'+n+'</div>'
         +'<div class="dev-sessao-info"><h5>Sessão '+n+' '+(done?'✓':'— pendente')+'</h5>'
         +'<p>'+(apt?fmtDate(apt.date)+' às '+apt.time:(done?'Data não registrada':'Não realizada'))
-        +(temDev?' · <span style="color:var(--teal)">Registrada ✓</span>':'')+'</p></div>'
+        +(temDev?' · <span style="color:var(--teal)">Registrada ✓</span>':'')+(hasDr?' · <span style="color:var(--yellow)">rascunho não enviado</span>':'')+'</p></div>'
         +editBtn
         +'<span class="dev-sessao-arrow" id="dev-arrow-'+n+'">›</span>'
       +'</div>'
       +'<div class="dev-history-body" id="dev-body-'+n+'">'
         +viewHtml
         +'<textarea class="dev-textarea" id="dev-text-'+n+'" style="'+taStyle+'" '+(done?'':'disabled')
-        +' placeholder="'+(done?'Devolutiva da sessão '+n+'...':'Sessão não realizada.')+'" oninput="updateDevCount('+n+')">'+txt+'</textarea>'
+        +' placeholder="'+(done?'Devolutiva da sessão '+n+'...':'Sessão não realizada.')+'" oninput="updateDevCount('+n+');devDraftPut(\''+pid+'\','+n+',this.value)">'+escHtml(txt)+'</textarea>'
         +'<div class="dev-save-row" id="dev-save-row-'+n+'" style="'+rowStyle+'">'
           +'<span class="dev-char-count" id="dev-count-'+n+'">'+txt.length+' caracteres</span>'
           +saveBtn
@@ -3013,7 +3145,23 @@ function enableDevEdit(n,pid){
 }
 function toggleDev(n){const b=document.getElementById('dev-body-'+n),a=document.getElementById('dev-arrow-'+n);const o=b.classList.contains('open');document.querySelectorAll('.dev-history-body').forEach(x=>x.classList.remove('open'));document.querySelectorAll('.dev-sessao-arrow').forEach(x=>x.classList.remove('open'));if(!o){b.classList.add('open');a.classList.add('open');}}
 function updateDevCount(n){const t=document.getElementById('dev-text-'+n),c=document.getElementById('dev-count-'+n);if(t&&c)c.textContent=t.value.length+' caracteres';}
-async function saveDev(n,pid){const f=findFicha(pid);if(!f)return;const p=f.rec;if(!p.devolutivas)p.devolutivas={};const txt=document.getElementById('dev-text-'+n);if(!txt)return;p.devolutivas[n]=txt.value;if(n===p.sessoes)p.devolutiva=txt.value;await dbUpdate(f.table,pid,{devolutiva:p.devolutiva,devolutivas:p.devolutivas});renderDevHistoryList(p);setTimeout(()=>toggleDev(n),50);showToast('Devolutiva salva!');}
+async function saveDev(n,pid){
+  const f=findFicha(pid);if(!f)return;const p=f.rec;if(!p.devolutivas)p.devolutivas={};
+  const txt=document.getElementById('dev-text-'+n);if(!txt)return;
+  const key=String(n),val=txt.value,oldVal=p.devolutivas[key],oldDev=p.devolutiva;
+  devDraftPut(pid,n,val);
+  p.devolutivas[key]=val;if(Number(n)===Number(p.sessoes))p.devolutiva=val;
+  const ok=await dbUpdate(f.table,pid,{devolutiva:p.devolutiva,devolutivas:p.devolutivas});
+  if(!ok){
+    if(oldVal===undefined)delete p.devolutivas[key];else p.devolutivas[key]=oldVal;
+    p.devolutiva=oldDev;
+    renderDevHistoryList(p);setTimeout(()=>toggleDev(n),50);
+    showToast('⚠️ Não salvou: '+_lastDbError.slice(0,70)+'. Seu texto está guardado neste aparelho; toque em Salvar para tentar de novo.');
+    return;
+  }
+  devDraftClear(pid,n);
+  renderDevHistoryList(p);renderHoje();setTimeout(()=>toggleDev(n),50);showToast('Devolutiva salva!');
+}
 
 // ══ RELATÓRIO ══
 function renderRelatorioList(scope){const _all=[...patients,...currentCasais.map(c=>fichaById(c.id)).filter(Boolean)];const list=scope==='t'&&currentTherapist?_all.filter(p=>p.therapistId===currentTherapist.id):_all;const el=document.getElementById('rel-list-'+scope);if(!el)return;if(!list.length){el.innerHTML='<div style="padding:18px;text-align:center;color:var(--text3);font-size:.8rem">Nenhum paciente.</div>';return;}el.innerHTML=list.map(p=>{const sc={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)',inativo:'#94a3b8'}[p.status]||'var(--yellow)';return'<div class="rel-patient-item" id="rpi-'+scope+'-'+p.id+'" onclick="renderRelatorio(\''+scope+'\',\''+p.id+'\')"><div class="rp-avatar">'+initials(p.nome)+'</div><div class="rp-info"><h5>'+p.nome+'</h5><p>'+p.tipo+' · <span style="color:'+sc+';font-weight:600">'+({espera:'⏳ Espera',andamento:'▶️ Em andamento',pausado:'⏸️ Pausado',finalizado:'✅ Finalizado',inativo:'💤 Inativo'}[p.status]||'Espera')+'</span></p></div><div class="rp-sessoes">'+p.sessoes+'/6</div></div>';}).join('');}
@@ -3054,14 +3202,23 @@ async function saveRelDev(pid,n){
   if(!_f)return;
   const p=_f.rec;
   if(!p.devolutivas)p.devolutivas={};
-  p.devolutivas[String(n)]=txt;
-  if(n===p.sessoes)p.devolutiva=txt;
-  const ok=await dbUpdate('fichas_triagem',pid,{devolutiva:p.devolutiva,devolutivas:JSON.stringify(p.devolutivas)});
+  const key=String(n),isCur=Number(n)===Number(p.sessoes);
+  const oldVal=p.devolutivas[key],oldDev=p.devolutiva;
+  devDraftPut(pid,n,txt);
+  p.devolutivas[key]=txt;
+  if(isCur)p.devolutiva=txt;
+  // usa a tabela real da ficha (fichas_triagem OU fichas_casal)
+  const ok=await dbUpdate(_f.table,pid,{devolutiva:p.devolutiva,devolutivas:JSON.stringify(p.devolutivas)});
   if(ok){
+    devDraftClear(pid,n);
     const view=document.getElementById('rel-dev-view-'+pid+'-'+n);
     if(view){view.textContent=txt;view.style.cssText='';}
     cancelRelDevEdit(pid,n);
     showToast('✅ Devolutiva atualizada!');
+  }else{
+    if(oldVal===undefined)delete p.devolutivas[key];else p.devolutivas[key]=oldVal;
+    p.devolutiva=oldDev;
+    showToast('⚠️ Não salvou: '+_lastDbError.slice(0,70)+'. Seu texto está guardado neste aparelho; toque em Salvar para tentar de novo.');
   }
 }
 
@@ -3070,15 +3227,16 @@ function renderRelatorio(scope,pid){
   const p=fichaById(pid);if(!p)return;
   const t=therapists.find(x=>x.id===p.therapistId),pa=appointments.filter(a=>a.patientId===pid).sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time)),pct=Math.round((p.sessoes/6)*100),sl={espera:'⏳ Espera',andamento:'▶️ Em Andamento',pausado:'⏸️ Pausado',finalizado:'✅ Finalizado',inativo:'💤 Inativo'}[p.status]||p.status,sc={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)'}[p.status]||'var(--yellow)';
   const tlHTML=p.sessoes?Array.from({length:p.sessoes},(_,i)=>{
-    const n=i+1,apt=pa[n-1],dv=(p.devolutivas&&p.devolutivas[n])||(n===p.sessoes?p.devolutiva:'');
+    const n=i+1,apt=pa[n-1],dv=(p.devolutivas&&p.devolutivas[n])||(n===p.sessoes?p.devolutiva:'')||'';
+    const _dr=scope==='t'?devDraftGet(p.id,n):null,hasDr=_dr!==null&&_dr!==dv,dvTxt=hasDr?_dr:dv;
     const editBtn=scope==='t'
       ?'<button data-pid="'+p.id+'" data-n="'+n+'" onclick="openRelDevEdit(this.dataset.pid,this.dataset.n)" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:2px 8px;cursor:pointer;font-size:.72rem;color:var(--text3);margin-left:auto;flex-shrink:0">✏️ Editar</button>'
       :'';
     const dvDisplay=dv
-      ?'<div class="rel-tl-text" id="rel-dev-view-'+p.id+'-'+n+'">'+dv+'</div>'
-      :'<div id="rel-dev-view-'+p.id+'-'+n+'" style="font-size:.74rem;color:var(--text3);font-style:italic">Sem devolutiva.</div>';
-    const editForm='<div id="rel-dev-edit-'+p.id+'-'+n+'" style="display:none;margin-top:8px">'
-      +'<textarea style="width:100%;min-height:80px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:10px;font-size:.82rem;color:var(--text);line-height:1.6;resize:vertical;box-sizing:border-box" id="rel-dev-ta-'+p.id+'-'+n+'" placeholder="Devolutiva da sessão '+n+'...">'+dv+'</textarea>'
+      ?'<div class="rel-tl-text" id="rel-dev-view-'+p.id+'-'+n+'"'+(hasDr?' style="display:none"':'')+'>'+escHtml(dv)+'</div>'
+      :'<div id="rel-dev-view-'+p.id+'-'+n+'" style="font-size:.74rem;color:var(--text3);font-style:italic'+(hasDr?';display:none':'')+'">Sem devolutiva.</div>';
+    const editForm='<div id="rel-dev-edit-'+p.id+'-'+n+'" style="display:'+(hasDr?'block':'none')+';margin-top:8px">'+(hasDr?'<div style="font-size:.7rem;color:var(--yellow);margin-bottom:4px">⚠️ Rascunho ainda não enviado. Toque em Salvar.</div>':'')
+      +'<textarea style="width:100%;min-height:80px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:10px;font-size:.82rem;color:var(--text);line-height:1.6;resize:vertical;box-sizing:border-box" id="rel-dev-ta-'+p.id+'-'+n+'" oninput="devDraftPut(\''+p.id+'\','+n+',this.value)" placeholder="Devolutiva da sessão '+n+'...">'+escHtml(dvTxt)+'</textarea>'
       +'<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">'
       +'<button data-pid="'+p.id+'" data-n="'+n+'" onclick="cancelRelDevEdit(this.dataset.pid,this.dataset.n)" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:4px 12px;cursor:pointer;font-size:.78rem;color:var(--text3)">Cancelar</button>'
       +'<button data-pid="'+p.id+'" data-n="'+n+'" onclick="saveRelDev(this.dataset.pid,this.dataset.n)" class="btn-primary" style="font-size:.78rem;padding:4px 14px">Salvar</button>'
