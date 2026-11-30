@@ -1317,7 +1317,7 @@ async function loadData(){
     _hasMorePatients=false;
 patients=pData.map(mapPatient);
     therapists=tData.map(normalizeTherapist);
-    appointments=aData;
+    appointments=aData;_agendaUltima=Date.now();
     adminNotifications=nData.map(n=>({...n,desc:n.description}));
     currentCasais=cData;
   }catch(e){console.error('Erro crítico ao carregar:',e);showToast('Erro ao conectar com o banco de dados.');}
@@ -1557,7 +1557,7 @@ async function confirmarLoginT(){
   requestNotifPermission().then(granted=>{
     if(granted){showToast('🔔 Notificações ativadas!');startNotifPolling();}
     else showToast('Ative as notificações para receber alertas de novos pacientes!');
-    checkNotifBanner('t');
+    checkNotifBanner('t');verificarAvisosSessao();
   });
 }
 function logoutTherapist(){hideBlockedBanner();currentTherapist=null;AUTH_TOKEN=null;try{clearSavedSession();}catch(e){}try{stopNotifPolling();}catch(e){}goHome();}
@@ -3422,7 +3422,7 @@ async function checkAutoLogin(){
   }
   if(sess.type==='therapist'&&check.data.role==='therapist'){
     const t=therapists.find(x=>x.id===sess.id);
-    if(t){currentTherapist=t;updateTherapistHeader();await goToScreen('screen-therapist');showToast('Bem-vindo de volta, '+t.nome.split(' ')[0]+'! ✓');requestNotifPermission().then(granted=>{if(granted)startNotifPolling();checkNotifBanner('t');});return;}
+    if(t){currentTherapist=t;updateTherapistHeader();await goToScreen('screen-therapist');showToast('Bem-vindo de volta, '+t.nome.split(' ')[0]+'! ✓');requestNotifPermission().then(granted=>{if(granted)startNotifPolling();checkNotifBanner('t');verificarAvisosSessao();});return;}
     // sessão inválida (terapeuta removido)
     AUTH_TOKEN=null;clearSavedSession();
   }
@@ -3438,6 +3438,80 @@ function showSuccessOverlay(subtitle){
   requestAnimationFrame(()=>{bar.style.width='100%';});
   setTimeout(()=>{ov.style.display='none';bar.style.width='0%';bar.style.transition='none';requestAnimationFrame(()=>{bar.style.transition='width 2.5s linear';});goHome();},2800);
 }
+// ══ AVISO DE SESSÃO PRÓXIMA ══
+// Avisa o terapeuta AVISO_SESSAO_HORAS antes de cada sessão (uma vez por sessão e horário),
+// por notificação no aparelho (se permitida) e no sino. Funciona com o painel aberto.
+const AVISO_SESSAO_HORAS=6,AVISO_PREFIX='ptt_aviso:';
+function _avisoInicio(a){
+  const d=String(a&&a.date||''),t=String(a&&a.time||'').slice(0,5);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!/^\d{2}:\d{2}$/.test(t))return null;
+  const x=new Date(d+'T'+t+':00');return isNaN(x.getTime())?null:x;
+}
+function _avisoQuando(faltaMin){
+  if(faltaMin<=0)return 'agora';
+  if(faltaMin<60)return 'em '+faltaMin+' min';
+  const h=Math.floor(faltaMin/60),m=faltaMin%60;
+  return 'em '+h+'h'+(m?pad(m):'');
+}
+// Item do sino para a PRÓXIMA sessão (hoje, amanhã ou em 2 dias); perto do horário mostra "em 5h30".
+function _avisoItemSessao(nome,a,hoje0){
+  if(!a)return null;
+  const diff=Math.round((new Date(a.date+'T00:00:00')-hoje0)/86400000);
+  if(!(diff>=0&&diff<=2))return null;
+  const ini=_avisoInicio(a),falta=ini?Math.ceil((ini-new Date())/60000):null;
+  const perto=diff===0&&falta!==null&&falta<=AVISO_SESSAO_HORAS*60;
+  const quando=perto?_avisoQuando(falta):(diff===0?'hoje':diff===1?'amanhã':'em 2 dias');
+  return{icon:'◻',cls:perto?'ni-yellow':'ni-blue',title:'Sessão '+quando+': '+escHtml(nome),desc:'Às '+escHtml(String(a.time).slice(0,5))+(a.mode?' — '+escHtml(a.mode):'')};
+}
+function _avisoSessoes(agora,horas){
+  if(!currentTherapist)return[];
+  const meus=new Map(myPatients().map(p=>[p.id,p])),lim=agora.getTime()+horas*3600000;
+  return appointments.map(a=>({a,p:meus.get(a.patientId),ini:_avisoInicio(a)}))
+    .filter(x=>x.p&&x.ini&&x.ini.getTime()>=agora.getTime()&&x.ini.getTime()<=lim)
+    .sort((x,y)=>x.ini-y.ini).map(x=>({...x,falta:Math.ceil((x.ini-agora)/60000)}));
+}
+function _avisoChave(s){return AVISO_PREFIX+currentTherapist.id+':'+s.a.id+':'+s.a.date+'T'+String(s.a.time).slice(0,5);}
+function _avisoLimpar(){try{const lim=Date.now()-3*864e5;Object.keys(localStorage).filter(k=>k.startsWith(AVISO_PREFIX)).forEach(k=>{if(Number(localStorage.getItem(k))<lim)localStorage.removeItem(k);});}catch(e){}}
+async function verificarAvisosSessao(agora){
+  if(!currentTherapist)return 0;
+  agora=agora||new Date();
+  _avisoLimpar();
+  const novos=[];
+  for(const s of _avisoSessoes(agora,AVISO_SESSAO_HORAS)){
+    const k=_avisoChave(s);
+    let ja=false;try{ja=localStorage.getItem(k)!==null;}catch(e){}
+    if(ja)continue;
+    try{localStorage.setItem(k,String(Date.now()));}catch(e){}
+    novos.push(s);
+  }
+  try{renderNotifPanel('t');}catch(e){}
+  if(!novos.length)return 0;
+  const hora=s=>String(s.a.time).slice(0,5);
+  const titulo=novos.length===1?'Sessão '+_avisoQuando(novos[0].falta)+': '+novos[0].p.nome:novos.length+' sessões nas próximas '+AVISO_SESSAO_HORAS+' horas';
+  const corpo=novos.length===1?'Às '+hora(novos[0])+(novos[0].a.mode?' — '+novos[0].a.mode:''):novos.slice(0,4).map(s=>hora(s)+' · '+s.p.nome+(s.a.mode?' ('+s.a.mode+')':'')).join('\n');
+  if(typeof Notification!=='undefined'&&Notification.permission==='granted'){try{await sendDeviceNotif(titulo,corpo,null);}catch(e){}}
+  else showToast('⏰ '+titulo);
+  return novos.length;
+}
+// Recarrega a agenda de tempos em tempos: sessões marcadas por outra pessoa/aparelho
+// depois do login passam a valer para o aviso (antes só apareciam no próximo login).
+let _agendaUltima=0;const AGENDA_REFRESH_MS=5*60000;
+async function recarregarAgenda(){
+  if(!currentTherapist||!navigator.onLine)return false;
+  try{
+    const r=await db.from('agendamentos').select('*').order('date',{ascending:true});
+    if(!r||r.error||!Array.isArray(r.data))return false; // falhou: mantém a agenda que já temos
+    appointments=r.data;_agendaUltima=Date.now();return true;
+  }catch(e){return false;}
+}
+async function tickAvisos(forcar){
+  if(!currentTherapist)return;
+  if(forcar||Date.now()-_agendaUltima>AGENDA_REFRESH_MS)await recarregarAgenda();
+  await verificarAvisosSessao();
+}
+setInterval(()=>tickAvisos(false),60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentTherapist)tickAvisos(Date.now()-_agendaUltima>2*60000);});
+
 function buildNotifications(scope){
   const mine=scope==='t'&&currentTherapist?patients.filter(p=>p.therapistId===currentTherapist.id):patients;
   const notifs=scope==='admin'?[...adminNotifications]:[];
@@ -3446,12 +3520,12 @@ function buildNotifications(scope){
     if(scope==='t'&&p.status==='espera')notifs.push({icon:'★',cls:'ni-green',title:'Novo paciente: '+p.nome,desc:'Você recebeu este paciente para atendimento.'});
     if(p.status==='espera'&&!p.therapistId)notifs.push({icon:'!',cls:'ni-yellow',title:'Em espera: '+p.nome,desc:'Aguardando atribuição.'});
     if(p.status==='pausado')notifs.push({icon:'!',cls:'ni-red',title:'Pausado: '+p.nome,desc:'Processo pausado.'});
-    const na=appointments.filter(a=>a.patientId===p.id).sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time))[0];
-    if(na){const diff=Math.round((new Date(na.date+'T00:00:00')-now)/86400000);if(diff>=0&&diff<=2)notifs.push({icon:'◻',cls:'ni-blue',title:'Sessão '+(diff===0?'hoje':diff===1?'amanhã':'em 2 dias')+': '+p.nome,desc:'Às '+na.time+' — '+na.mode});}
+    const _it=_avisoItemSessao(p.nome,_hjProxima(p.id),now);if(_it)notifs.push(_it);
     if(p.sessoes===5&&p.status!=='finalizado'&&p.status!=='inativo')notifs.push({icon:'→',cls:'ni-yellow',title:'Última sessão: '+p.nome,desc:'Avalie renovação.'});
     if(p.sessoes>=6&&p.status!=='finalizado'&&p.status!=='inativo')notifs.push({icon:'✓',cls:'ni-green',title:'Concluído: '+p.nome,desc:'Marque como finalizado.'});
     if(scope==='admin'&&!p.therapistId)notifs.push({icon:'◎',cls:'ni-yellow',title:'Sem terapeuta: '+p.nome,desc:'Paciente sem terapeuta.'});
   });
+  if(scope==='t'&&currentTherapist){currentCasais.filter(c=>c.therapistId===currentTherapist.id).forEach(c=>{const _it=_avisoItemSessao((c.p1_nome||'?')+' & '+(c.p2_nome||'?'),_hjProxima(c.id),now);if(_it)notifs.push(_it);});}
   return notifs;
 }
 function renderNotifPanel(scope){const notifs=buildNotifications(scope),le=document.getElementById('notif-list-'+scope),de=document.getElementById('notif-dot-'+scope);if(!le||!de)return;if(!notifs.length){le.innerHTML='<div class="notif-empty">Tudo em dia.</div>';de.style.display='none';return;}le.innerHTML=notifs.map(n=>'<div class="notif-item"><div class="notif-icon '+n.cls+'">'+n.icon+'</div><div class="notif-content"><h5>'+n.title+'</h5><p>'+(n.desc||'')+(n.time?' <span style="color:var(--text3);font-size:.64rem">· '+n.time+'</span>':'')+'</p></div></div>').join('');de.textContent=notifs.length>9?'9+':notifs.length;de.style.display='flex';}
