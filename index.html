@@ -1086,6 +1086,21 @@ function showSaveIndicator(){const el=document.getElementById('save-indicator');
 const MONTHS=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const WDS=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 
+// ══ RASCUNHO DAS DEVOLUTIVAS ══
+// Guarda no aparelho o que o terapeuta digitou ate o servidor confirmar que salvou,
+// para nao perder texto se o envio falhar, a tela for redesenhada ou o app for fechado.
+let _lastDbError='';
+const DEV_DRAFT_PREFIX='ptt_rascunho:',DEV_DRAFT_TTL=7*24*60*60*1000;
+function _devDraftKey(pid,n){return DEV_DRAFT_PREFIX+((currentTherapist&&currentTherapist.id)||'admin')+':'+pid+':'+n;}
+function devDraftPut(pid,n,txt){try{localStorage.setItem(_devDraftKey(pid,n),JSON.stringify({em:Date.now(),txt:String(txt)}));}catch(e){}}
+function devDraftGet(pid,n){try{const k=_devDraftKey(pid,n),r=JSON.parse(localStorage.getItem(k)||'null');if(!r||typeof r.txt!=='string')return null;if(Date.now()-r.em>DEV_DRAFT_TTL){localStorage.removeItem(k);return null;}return r.txt;}catch(e){return null;}}
+function devDraftClear(pid,n){try{localStorage.removeItem(_devDraftKey(pid,n));}catch(e){}}
+function devDraftPurge(){try{Object.keys(localStorage).filter(k=>k.startsWith(DEV_DRAFT_PREFIX)).forEach(k=>{let r=null;try{r=JSON.parse(localStorage.getItem(k)||'null');}catch(e){}if(!r||Date.now()-r.em>DEV_DRAFT_TTL)localStorage.removeItem(k);});}catch(e){}}
+function escHtml(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+devDraftPurge();
+// Se o app for para segundo plano com o cursor num campo de devolutiva, dispara o salvamento.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)return;const a=document.activeElement;if(a&&a.classList&&a.classList.contains('dev-txt')){try{a.dispatchEvent(new Event('change',{bubbles:true}));}catch(e){}}});
+
 // ══ DB OPS ══
 async function dbUpdate(table,id,fields){
   // Serialize arrays/objects to JSON strings for JSONB columns
@@ -1094,7 +1109,7 @@ async function dbUpdate(table,id,fields){
     safeFields[k]=(Array.isArray(v)||(v!==null&&typeof v==='object'))?JSON.stringify(v):v;
   }
   const{error}=await db.from(table).update(safeFields).eq('id',id);
-  if(error){console.error('[dbUpdate] '+table+':',error);showToast('⚠️ Erro: '+String(error).slice(0,80));return false;}
+  if(error){console.error('[dbUpdate] '+table+':',error);_lastDbError=String(error);showToast('⚠️ Erro: '+String(error).slice(0,80));return false;}
   showSaveIndicator();return true;
 }
 async function dbInsert(table,data){
@@ -1492,7 +1507,7 @@ function startNotifPolling(){
         sendDeviceNotif('Novo casal: '+(c.p1_nome||'?')+' & '+(c.p2_nome||'?'),'Você recebeu uma nova ficha de casal.',null);
         novos++;
       }
-      if(novos){renderNotifPanel('t');renderTherapistCards();updateMetrics();}
+      if(novos){renderNotifPanel('t');const _ae=document.activeElement;if(!(_ae&&_ae.classList&&_ae.classList.contains('dev-txt')))renderTherapistCards();updateMetrics();}
     }catch(e){console.warn('Poll terapeuta erro:',e);}
   },20000);
 }
@@ -2743,15 +2758,34 @@ function renderTherapistCards(){
     +'<div class="sess-controls"><button class="sess-btn" onclick="changeSessoes(\''+p.id+'\',-1)" '+(p.sessoes<=0?'disabled':'')+'>−</button><div class="sess-dots">'+dots+'</div><button class="sess-btn" onclick="changeSessoes(\''+p.id+'\',1)" '+(p.sessoes>=6?'disabled':'')+'>+</button></div>'
     +(p.sessoes>=6?'<div style="font-size:.7rem;color:var(--teal);font-weight:600;margin-bottom:9px;text-align:center">Contrato concluído</div>':'')
     +(next?'<div style="font-size:.7rem;color:var(--blue);margin-bottom:9px">Próxima: '+fmtDate(next.date)+' às '+next.time+'</div>':'<div style="font-size:.7rem;color:var(--text3);margin-bottom:9px">Sem sessão agendada</div>')
-    +'<div class="dev-lbl">Devolutiva <button class="dev-link" onclick="openDevHistory(\''+p.id+'\')">Histórico →</button></div>'
-    +'<textarea class="dev-txt" placeholder="Devolutiva da sessão '+(p.sessoes||1)+'..." onchange="updateDev(\''+p.id+'\',this.value,'+(p.sessoes||1)+')">'+((p.devolutivas&&p.devolutivas[String(p.sessoes||1)])||'')+'</textarea>'
+    +_devCardHtml(p)
     +'</div><div class="pcf">'+btns+'<button class="link-btn" style="margin-left:auto;font-size:.72rem;color:var(--blue)" onclick="openFicha(\''+p.id+'\')">📋 Ver ficha completa</button></div></div>';
   }).join('');
 }
 async function changeSessoes(id,delta){const f=findFicha(id);if(!f)return;const p=f.rec;const n=Math.min(6,Math.max(0,(p.sessoes||0)+delta));if(n===p.sessoes)return;p.sessoes=n;if(n>=6&&p.status!=='finalizado'&&p.status!=='inativo')p.status='finalizado';else if(n>=1&&p.status==='espera')p.status='andamento';else if(n===0&&p.status==='andamento')p.status='espera';const ok=await dbUpdate(f.table,id,{sessoes:n,status:p.status});if(ok){renderTherapistCards();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();showToast(delta>0?'✓ Sessão '+n+'/6 registrada! Status: '+(p.status==='andamento'?'▶️ Em andamento':p.status):'Sessão removida ('+n+'/6)');}}
 async function setStatus(id,s){const f=findFicha(id);if(!f)return;f.rec.status=s;const ok=await dbUpdate(f.table,id,{status:s});if(ok){renderTherapistCards();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();showToast('✓ Status atualizado!');}}
 async function setStatusAdmin(id,s){const f=findFicha(id);if(!f)return;f.rec.status=s;const ok=await dbUpdate(f.table,id,{status:s});if(ok){applyFilters();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();showToast('✓ Status atualizado!');}}
-async function updateDev(id,v,n){const f=findFicha(id);if(!f)return;const p=f.rec;p.devolutiva=v;if(!p.devolutivas)p.devolutivas={};if(n)p.devolutivas[String(n)]=v;const ok=await dbUpdate(f.table,id,{devolutiva:v,devolutivas:p.devolutivas});if(ok)showToast('✓ Devolutiva salva!');}
+async function updateDev(id,v,n){
+  const f=findFicha(id);if(!f)return;const p=f.rec;
+  if(!p.devolutivas)p.devolutivas={};
+  const key=String(n),oldDev=p.devolutiva,oldVal=p.devolutivas[key];
+  devDraftPut(id,n,v);
+  p.devolutiva=v;if(n)p.devolutivas[key]=v;
+  const ok=await dbUpdate(f.table,id,{devolutiva:v,devolutivas:p.devolutivas});
+  if(ok){devDraftClear(id,n);showToast('✓ Devolutiva salva!');}
+  else{
+    // nao deixa a tela fingir que salvou: desfaz a copia em memoria, o texto segue no rascunho
+    p.devolutiva=oldDev;if(n){if(oldVal===undefined)delete p.devolutivas[key];else p.devolutivas[key]=oldVal;}
+    showToast('⚠️ Não salvou: '+_lastDbError.slice(0,70)+'. Seu texto está guardado neste aparelho; toque em 💾 Salvar para tentar de novo.');
+  }
+}
+function _devCardHtml(p){
+  const n=p.sessoes||1,saved=(p.devolutivas&&p.devolutivas[String(n)])||'',dr=devDraftGet(p.id,n),hasDr=dr!==null&&dr!==saved,txt=hasDr?dr:saved;
+  return '<div class="dev-lbl">Devolutiva · Sessão '+n+(p.sessoes?'':' <span style="font-weight:400;color:var(--text3)">(ainda não registrada)</span>')+' <button class="dev-link" onclick="openDevHistory(\''+p.id+'\')">Histórico →</button></div>'
+    +(hasDr?'<div style="font-size:.7rem;color:var(--yellow);margin-bottom:4px">⚠️ Texto ainda não enviado ao servidor. Toque em Salvar.</div>':'')
+    +'<textarea class="dev-txt" id="dev-ta-'+p.id+'" placeholder="Devolutiva da sessão '+n+'..." oninput="devDraftPut(\''+p.id+'\','+n+',this.value)" onchange="updateDev(\''+p.id+'\',this.value,'+n+')">'+escHtml(txt)+'</textarea>'
+    +'<div style="display:flex;justify-content:flex-end;margin-top:4px"><button class="link-btn" style="font-size:.72rem;color:var(--blue)" onclick="updateDev(\''+p.id+'\',document.getElementById(\'dev-ta-'+p.id+'\').value,'+n+')">💾 Salvar devolutiva</button></div>';
+}
 function renderObsList(){const c=document.getElementById('obs-list');if(!c)return;const mine=myPatients();if(!mine.length){c.innerHTML='<p style="color:var(--text3);font-size:.82rem">Nenhum paciente atribuído.</p>';return;}c.innerHTML=mine.map(p=>'<div><div style="font-weight:600;font-size:.86rem;margin-bottom:6px;color:var(--text)">'+p.nome+' <span style="font-weight:400;color:var(--text2);font-size:.74rem">— '+p.tipo+'</span></div><textarea style="width:100%;background:var(--bg3);border:1px solid var(--border2);color:var(--text);border-radius:8px;padding:9px 11px;font-size:.8rem;resize:vertical;min-height:64px;outline:none;transition:border-color .2s" onfocus="this.style.borderColor=\'var(--blue)\'" onblur="this.style.borderColor=\'var(--border2)\'" onchange="updateObs(\''+p.id+'\',this.value)">'+p.obs+'</textarea></div>').join('');}
 async function updateObs(id,v){const f=findFicha(id);if(f){f.rec.obs=v;await dbUpdate(f.table,id,{obs:v});}}
 
@@ -2852,15 +2886,16 @@ function renderDevHistoryList(p){
   if(p.devolutiva&&!p.devolutivas[1])p.devolutivas[1]=p.devolutiva;
   const pa=appointments.filter(a=>a.patientId===p.id).sort((a,b)=>a.date.localeCompare(b.date));
   list.innerHTML=Array.from({length:6},(_,i)=>{
-    const n=i+1, done=n<=p.sessoes, txt=p.devolutivas[String(n)]||'', apt=pa[n-1];
-    const temDev=txt.trim().length>0;
+    const n=i+1, done=n<=p.sessoes, savedTxt=p.devolutivas[String(n)]||'', apt=pa[n-1];
+    const _dr=done?devDraftGet(p.id,n):null, hasDr=_dr!==null&&_dr!==savedTxt, txt=hasDr?_dr:savedTxt;
+    const temDev=savedTxt.trim().length>0, showView=done&&temDev&&!hasDr;
     const pid=p.id;
-    const safeText=txt.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>');
-    const viewHtml=done&&temDev
+    const safeText=savedTxt.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>');
+    const viewHtml=showView
       ? '<div class="dev-text-view" id="dev-view-'+n+'" style="white-space:pre-wrap;padding:10px 12px;font-size:.82rem;line-height:1.6;color:var(--text2);background:var(--bg2);border-radius:8px;margin-bottom:8px">'+safeText+'</div>'
       : '';
-    const taStyle='display:'+(done&&temDev?'none':'block');
-    const rowStyle='display:'+(done&&temDev?'none':'flex');
+    const taStyle='display:'+(showView?'none':'block');
+    const rowStyle='display:'+(showView?'none':'flex');
     const editBtn=done
       ? '<button class="dev-edit-btn" id="dev-edit-btn-'+n+'" onclick="event.stopPropagation();enableDevEdit('+n+',\''+pid+'\')" title="Editar devolutiva" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:3px 8px;cursor:pointer;font-size:.75rem;color:var(--text3);margin-right:4px">✏️ Editar</button>'
       : '';
@@ -2872,14 +2907,14 @@ function renderDevHistoryList(p){
         +'<div class="dev-sessao-num '+(done?'':'empty')+'">'+n+'</div>'
         +'<div class="dev-sessao-info"><h5>Sessão '+n+' '+(done?'✓':'— pendente')+'</h5>'
         +'<p>'+(apt?fmtDate(apt.date)+' às '+apt.time:(done?'Data não registrada':'Não realizada'))
-        +(temDev?' · <span style="color:var(--teal)">Registrada ✓</span>':'')+'</p></div>'
+        +(temDev?' · <span style="color:var(--teal)">Registrada ✓</span>':'')+(hasDr?' · <span style="color:var(--yellow)">rascunho não enviado</span>':'')+'</p></div>'
         +editBtn
         +'<span class="dev-sessao-arrow" id="dev-arrow-'+n+'">›</span>'
       +'</div>'
       +'<div class="dev-history-body" id="dev-body-'+n+'">'
         +viewHtml
         +'<textarea class="dev-textarea" id="dev-text-'+n+'" style="'+taStyle+'" '+(done?'':'disabled')
-        +' placeholder="'+(done?'Devolutiva da sessão '+n+'...':'Sessão não realizada.')+'" oninput="updateDevCount('+n+')">'+txt+'</textarea>'
+        +' placeholder="'+(done?'Devolutiva da sessão '+n+'...':'Sessão não realizada.')+'" oninput="updateDevCount('+n+');devDraftPut(\''+pid+'\','+n+',this.value)">'+escHtml(txt)+'</textarea>'
         +'<div class="dev-save-row" id="dev-save-row-'+n+'" style="'+rowStyle+'">'
           +'<span class="dev-char-count" id="dev-count-'+n+'">'+txt.length+' caracteres</span>'
           +saveBtn
@@ -2908,7 +2943,23 @@ function enableDevEdit(n,pid){
 }
 function toggleDev(n){const b=document.getElementById('dev-body-'+n),a=document.getElementById('dev-arrow-'+n);const o=b.classList.contains('open');document.querySelectorAll('.dev-history-body').forEach(x=>x.classList.remove('open'));document.querySelectorAll('.dev-sessao-arrow').forEach(x=>x.classList.remove('open'));if(!o){b.classList.add('open');a.classList.add('open');}}
 function updateDevCount(n){const t=document.getElementById('dev-text-'+n),c=document.getElementById('dev-count-'+n);if(t&&c)c.textContent=t.value.length+' caracteres';}
-async function saveDev(n,pid){const f=findFicha(pid);if(!f)return;const p=f.rec;if(!p.devolutivas)p.devolutivas={};const txt=document.getElementById('dev-text-'+n);if(!txt)return;p.devolutivas[n]=txt.value;if(n===p.sessoes)p.devolutiva=txt.value;await dbUpdate(f.table,pid,{devolutiva:p.devolutiva,devolutivas:p.devolutivas});renderDevHistoryList(p);setTimeout(()=>toggleDev(n),50);showToast('Devolutiva salva!');}
+async function saveDev(n,pid){
+  const f=findFicha(pid);if(!f)return;const p=f.rec;if(!p.devolutivas)p.devolutivas={};
+  const txt=document.getElementById('dev-text-'+n);if(!txt)return;
+  const key=String(n),val=txt.value,oldVal=p.devolutivas[key],oldDev=p.devolutiva;
+  devDraftPut(pid,n,val);
+  p.devolutivas[key]=val;if(Number(n)===Number(p.sessoes))p.devolutiva=val;
+  const ok=await dbUpdate(f.table,pid,{devolutiva:p.devolutiva,devolutivas:p.devolutivas});
+  if(!ok){
+    if(oldVal===undefined)delete p.devolutivas[key];else p.devolutivas[key]=oldVal;
+    p.devolutiva=oldDev;
+    renderDevHistoryList(p);setTimeout(()=>toggleDev(n),50);
+    showToast('⚠️ Não salvou: '+_lastDbError.slice(0,70)+'. Seu texto está guardado neste aparelho; toque em Salvar para tentar de novo.');
+    return;
+  }
+  devDraftClear(pid,n);
+  renderDevHistoryList(p);setTimeout(()=>toggleDev(n),50);showToast('Devolutiva salva!');
+}
 
 // ══ RELATÓRIO ══
 function renderRelatorioList(scope){const _all=[...patients,...currentCasais.map(c=>fichaById(c.id)).filter(Boolean)];const list=scope==='t'&&currentTherapist?_all.filter(p=>p.therapistId===currentTherapist.id):_all;const el=document.getElementById('rel-list-'+scope);if(!el)return;if(!list.length){el.innerHTML='<div style="padding:18px;text-align:center;color:var(--text3);font-size:.8rem">Nenhum paciente.</div>';return;}el.innerHTML=list.map(p=>{const sc={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)',inativo:'#94a3b8'}[p.status]||'var(--yellow)';return'<div class="rel-patient-item" id="rpi-'+scope+'-'+p.id+'" onclick="renderRelatorio(\''+scope+'\',\''+p.id+'\')"><div class="rp-avatar">'+initials(p.nome)+'</div><div class="rp-info"><h5>'+p.nome+'</h5><p>'+p.tipo+' · <span style="color:'+sc+';font-weight:600">'+({espera:'⏳ Espera',andamento:'▶️ Em andamento',pausado:'⏸️ Pausado',finalizado:'✅ Finalizado',inativo:'💤 Inativo'}[p.status]||'Espera')+'</span></p></div><div class="rp-sessoes">'+p.sessoes+'/6</div></div>';}).join('');}
@@ -2949,14 +3000,23 @@ async function saveRelDev(pid,n){
   if(!_f)return;
   const p=_f.rec;
   if(!p.devolutivas)p.devolutivas={};
-  p.devolutivas[String(n)]=txt;
-  if(n===p.sessoes)p.devolutiva=txt;
-  const ok=await dbUpdate('fichas_triagem',pid,{devolutiva:p.devolutiva,devolutivas:JSON.stringify(p.devolutivas)});
+  const key=String(n),isCur=Number(n)===Number(p.sessoes);
+  const oldVal=p.devolutivas[key],oldDev=p.devolutiva;
+  devDraftPut(pid,n,txt);
+  p.devolutivas[key]=txt;
+  if(isCur)p.devolutiva=txt;
+  // usa a tabela real da ficha (fichas_triagem OU fichas_casal)
+  const ok=await dbUpdate(_f.table,pid,{devolutiva:p.devolutiva,devolutivas:JSON.stringify(p.devolutivas)});
   if(ok){
+    devDraftClear(pid,n);
     const view=document.getElementById('rel-dev-view-'+pid+'-'+n);
     if(view){view.textContent=txt;view.style.cssText='';}
     cancelRelDevEdit(pid,n);
     showToast('✅ Devolutiva atualizada!');
+  }else{
+    if(oldVal===undefined)delete p.devolutivas[key];else p.devolutivas[key]=oldVal;
+    p.devolutiva=oldDev;
+    showToast('⚠️ Não salvou: '+_lastDbError.slice(0,70)+'. Seu texto está guardado neste aparelho; toque em Salvar para tentar de novo.');
   }
 }
 
@@ -2965,15 +3025,16 @@ function renderRelatorio(scope,pid){
   const p=fichaById(pid);if(!p)return;
   const t=therapists.find(x=>x.id===p.therapistId),pa=appointments.filter(a=>a.patientId===pid).sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time)),pct=Math.round((p.sessoes/6)*100),sl={espera:'⏳ Espera',andamento:'▶️ Em Andamento',pausado:'⏸️ Pausado',finalizado:'✅ Finalizado',inativo:'💤 Inativo'}[p.status]||p.status,sc={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)'}[p.status]||'var(--yellow)';
   const tlHTML=p.sessoes?Array.from({length:p.sessoes},(_,i)=>{
-    const n=i+1,apt=pa[n-1],dv=(p.devolutivas&&p.devolutivas[n])||(n===p.sessoes?p.devolutiva:'');
+    const n=i+1,apt=pa[n-1],dv=(p.devolutivas&&p.devolutivas[n])||(n===p.sessoes?p.devolutiva:'')||'';
+    const _dr=scope==='t'?devDraftGet(p.id,n):null,hasDr=_dr!==null&&_dr!==dv,dvTxt=hasDr?_dr:dv;
     const editBtn=scope==='t'
       ?'<button data-pid="'+p.id+'" data-n="'+n+'" onclick="openRelDevEdit(this.dataset.pid,this.dataset.n)" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:2px 8px;cursor:pointer;font-size:.72rem;color:var(--text3);margin-left:auto;flex-shrink:0">✏️ Editar</button>'
       :'';
     const dvDisplay=dv
-      ?'<div class="rel-tl-text" id="rel-dev-view-'+p.id+'-'+n+'">'+dv+'</div>'
-      :'<div id="rel-dev-view-'+p.id+'-'+n+'" style="font-size:.74rem;color:var(--text3);font-style:italic">Sem devolutiva.</div>';
-    const editForm='<div id="rel-dev-edit-'+p.id+'-'+n+'" style="display:none;margin-top:8px">'
-      +'<textarea style="width:100%;min-height:80px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:10px;font-size:.82rem;color:var(--text);line-height:1.6;resize:vertical;box-sizing:border-box" id="rel-dev-ta-'+p.id+'-'+n+'" placeholder="Devolutiva da sessão '+n+'...">'+dv+'</textarea>'
+      ?'<div class="rel-tl-text" id="rel-dev-view-'+p.id+'-'+n+'"'+(hasDr?' style="display:none"':'')+'>'+escHtml(dv)+'</div>'
+      :'<div id="rel-dev-view-'+p.id+'-'+n+'" style="font-size:.74rem;color:var(--text3);font-style:italic'+(hasDr?';display:none':'')+'">Sem devolutiva.</div>';
+    const editForm='<div id="rel-dev-edit-'+p.id+'-'+n+'" style="display:'+(hasDr?'block':'none')+';margin-top:8px">'+(hasDr?'<div style="font-size:.7rem;color:var(--yellow);margin-bottom:4px">⚠️ Rascunho ainda não enviado. Toque em Salvar.</div>':'')
+      +'<textarea style="width:100%;min-height:80px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:10px;font-size:.82rem;color:var(--text);line-height:1.6;resize:vertical;box-sizing:border-box" id="rel-dev-ta-'+p.id+'-'+n+'" oninput="devDraftPut(\''+p.id+'\','+n+',this.value)" placeholder="Devolutiva da sessão '+n+'...">'+escHtml(dvTxt)+'</textarea>'
       +'<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">'
       +'<button data-pid="'+p.id+'" data-n="'+n+'" onclick="cancelRelDevEdit(this.dataset.pid,this.dataset.n)" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:4px 12px;cursor:pointer;font-size:.78rem;color:var(--text3)">Cancelar</button>'
       +'<button data-pid="'+p.id+'" data-n="'+n+'" onclick="saveRelDev(this.dataset.pid,this.dataset.n)" class="btn-primary" style="font-size:.78rem;padding:4px 14px">Salvar</button>'
