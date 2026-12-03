@@ -75,7 +75,7 @@ export default async function handler(req, res) {
       const vals = Object.values(payload);
       const cols = keys.map(k => `"${k}"`).join(', ');
       const placeholders = keys.map((_, i) => `$${i + 1}`).join(', ');
-      const rows = await sql(`INSERT INTO ${t} (${cols}) VALUES (${placeholders}) RETURNING *`, vals);
+      const rows = await runWithAutoMigrate(t, payload, () => sql(`INSERT INTO ${t} (${cols}) VALUES (${placeholders}) RETURNING *`, vals));
       return res.json({ data: stripPassword(table, rows)[0], error: null });
     }
 
@@ -121,7 +121,7 @@ export default async function handler(req, res) {
       const cols = keys.map(k => `"${k}"`).join(', ');
       const placeholders = keys.map((_, i) => `$${i + 1}`).join(', ');
       const sets = keys.filter(k => k !== 'id').map(k => `"${k}" = EXCLUDED."${k}"`).join(', ');
-      await sql(`INSERT INTO ${t} (${cols}) VALUES (${placeholders}) ON CONFLICT (id) DO UPDATE SET ${sets}`, vals);
+      await runWithAutoMigrate(t, payload, () => sql(`INSERT INTO ${t} (${cols}) VALUES (${placeholders}) ON CONFLICT (id) DO UPDATE SET ${sets}`, vals));
       return res.json({ data: null, error: null });
     }
 
@@ -135,6 +135,24 @@ export default async function handler(req, res) {
   } catch (e) {
     console.error('DB error:', e.message);
     return res.status(500).json({ data: null, error: e.message });
+  }
+}
+
+// Se uma coluna nova ainda não existe na tabela, cria e tenta de novo (o update já fazia isso).
+async function runWithAutoMigrate(t, payload, run) {
+  try {
+    return await run();
+  } catch (e) {
+    if (e.message && e.message.includes('does not exist')) {
+      for (const [k, v] of Object.entries(payload)) {
+        const colType = typeof v === 'boolean' ? 'BOOLEAN DEFAULT FALSE'
+          : (Array.isArray(v) || (v !== null && typeof v === 'object')) ? 'JSONB'
+          : 'TEXT';
+        await sql(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS "${sanitizeColumn(k)}" ${colType}`);
+      }
+      return await run();
+    }
+    throw e;
   }
 }
 
