@@ -160,6 +160,10 @@ tr:hover td{background:rgba(255,255,255,.015)}
 .dev-link{background:none;border:none;color:var(--blue);font-size:.7rem;font-weight:600;cursor:pointer}
 .dev-txt{font-size:.8rem;line-height:1.5;min-height:52px;background:var(--bg3);border-radius:8px;padding:8px 10px;border:1px solid var(--border);width:100%;resize:none;outline:none;color:var(--text);transition:border-color .2s}
 .dev-txt:focus{border-color:var(--blue)}
+.dev-txt.dev-obrigatoria{border-color:#c53030;box-shadow:0 0 0 3px rgba(197,48,48,.35);animation:devObrig .5s ease 2}
+@keyframes devObrig{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+@media (prefers-reduced-motion:reduce){.dev-txt.dev-obrigatoria{animation:none}}
+.toast.erro{background:#c53030;border-color:#c53030;color:#fff;font-weight:600}
 .pcf{padding:9px 16px;border-top:1px solid var(--border);display:flex;gap:6px}
 .sbt{flex:1;padding:6px;border-radius:7px;border:1px solid var(--border);background:var(--bg3);cursor:pointer;font-size:.68rem;display:flex;align-items:center;justify-content:center;transition:all .2s;color:var(--text2)}
 .sbt.ag{border-color:rgba(45,212,170,.3);color:var(--teal);background:rgba(45,212,170,.06)}
@@ -1257,7 +1261,8 @@ function playNotifSound(type='default'){
     });
   }catch(e){}
 }
-function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');playNotifSound('default');setTimeout(()=>t.classList.remove('show'),2400);}
+function showToast(msg){const t=document.getElementById('toast');t.classList.remove('erro');t.textContent=msg;t.classList.add('show');playNotifSound('default');clearTimeout(t._tt);t._tt=setTimeout(()=>t.classList.remove('show'),2400);}
+function showToastErro(msg,ms){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show','erro');playNotifSound('default');clearTimeout(t._tt);t._tt=setTimeout(()=>t.classList.remove('show','erro'),ms||7000);}
 function showGlobalLoading(v){const el=document.getElementById('global-loading');if(el)el.classList.toggle('show',v);}
 function showSaveIndicator(){const el=document.getElementById('save-indicator');if(el){el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2000);}}
 const MONTHS=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -2993,7 +2998,7 @@ function renderTherapistCards(){
     +'</div>'+(next||(['espera','andamento'].includes(p.status)&&(Number(p.sessoes)||0)<6)?'<div class="hj-card-zap hj-acoes">'+_hjZap(p,next)+'</div>':'')+'<div class="pcf">'+btns+'<button class="link-btn" style="margin-left:auto;font-size:.72rem;color:var(--blue)" onclick="openFicha(\''+p.id+'\')">📋 Ver ficha completa</button></div></div>';
   }).join('');
 }
-async function changeSessoes(id,delta){const f=findFicha(id);if(!f)return;const p=f.rec;const n=Math.min(6,Math.max(0,(p.sessoes||0)+delta));if(n===p.sessoes)return;p.sessoes=n;if(n>=6&&p.status!=='finalizado'&&p.status!=='inativo')p.status='finalizado';else if(n>=1&&p.status==='espera')p.status='andamento';else if(n===0&&p.status==='andamento')p.status='espera';const ok=await dbUpdate(f.table,id,{sessoes:n,status:p.status});if(ok){renderTherapistCards();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();atualizarAlertaPendentes();showToast(delta>0?'✓ Sessão '+n+'/6 registrada! Status: '+(p.status==='andamento'?'▶️ Em andamento':p.status):'Sessão removida ('+n+'/6)');}}
+async function changeSessoes(id,delta){const f=findFicha(id);if(!f)return;const p=f.rec;const n=Math.min(6,Math.max(0,(p.sessoes||0)+delta));if(n===p.sessoes)return;if(delta>0&&!_podeRegistrarSessao(p))return;p.sessoes=n;if(n>=6&&p.status!=='finalizado'&&p.status!=='inativo')p.status='finalizado';else if(n>=1&&p.status==='espera')p.status='andamento';else if(n===0&&p.status==='andamento')p.status='espera';const ok=await dbUpdate(f.table,id,{sessoes:n,status:p.status});if(ok){renderTherapistCards();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();atualizarAlertaPendentes();showToast(delta>0?'✓ Sessão '+n+'/6 registrada! Status: '+(p.status==='andamento'?'▶️ Em andamento':p.status):'Sessão removida ('+n+'/6)');}}
 async function setStatus(id,s){const f=findFicha(id);if(!f)return;f.rec.status=s;const ok=await dbUpdate(f.table,id,{status:s});if(ok){renderTherapistCards();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();atualizarAlertaPendentes();showToast('✓ Status atualizado!');}}
 async function setStatusAdmin(id,s){const f=findFicha(id);if(!f)return;f.rec.status=s;const ok=await dbUpdate(f.table,id,{status:s});if(ok){applyFilters();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();showToast('✓ Status atualizado!');}}
 async function updateDev(id,v,n){
@@ -3496,6 +3501,25 @@ document.addEventListener('click',e=>{
 });
 // ao voltar para o painel depois de um tempo fora, avisa de novo
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentTherapist&&Date.now()-_avisoPendUltimo>AVISO_PEND_VOLTA_MS)avisarRelatoriosPendentes();});
+
+// ══ DEVOLUTIVA OBRIGATÓRIA PARA AVANÇAR ══
+// Só dá para registrar a próxima sessão depois de finalizar as devolutivas das sessões anteriores
+// (mesma regra de "pendente" da tela Hoje: sessão realizada sem devolutiva).
+function _podeRegistrarSessao(p){
+  const falta=_hjPendentes(p);
+  if(!falta.length)return true;
+  const atual=p.sessoes||0,soAtual=falta.length===1&&falta[0]===atual;
+  const rasc=soAtual?devDraftGet(p.id,atual):null;
+  const msg=soAtual
+    ?'⛔ Finalize a devolutiva da sessão '+atual+' para registrar a próxima sessão.'+(rasc&&rasc.trim()?' Você escreveu, mas ainda não salvou: toque em 💾 Salvar devolutiva.':'')
+    :'⛔ Faltam as devolutivas '+(falta.length>1?'das sessões ':'da sessão ')+falta.join(', ')+'. Finalize-'+(falta.length>1?'as':'a')+' para registrar a próxima sessão.';
+  showToastErro(msg);
+  if(soAtual){
+    const ta=document.getElementById('dev-ta-'+p.id);
+    if(ta){ta.classList.add('dev-obrigatoria');try{ta.focus();if(ta.scrollIntoView)ta.scrollIntoView({behavior:'smooth',block:'center'});}catch(e){}setTimeout(()=>ta.classList.remove('dev-obrigatoria'),6000);}
+  }else{try{openDevHistory(p.id);}catch(e){}}
+  return false;
+}
 
 // ══ AVISO DE SESSÃO PRÓXIMA ══
 // Avisa o terapeuta AVISO_SESSAO_HORAS antes de cada sessão (uma vez por sessão e horário),
