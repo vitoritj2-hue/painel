@@ -393,6 +393,20 @@ tr:hover td{background:rgba(255,255,255,.015)}
 .hj-sem{font-size:.72rem;color:var(--text3)}
 .hj-alerta{font-size:.74rem;color:var(--yellow);border:1px solid var(--yellow);border-radius:8px;padding:7px 10px;margin-bottom:10px}
 .hj-card-zap{padding:0 16px 12px}
+/* ── Relatórios pendentes: alerta vermelho ── */
+.hj-sec.pend{border-color:var(--red);background:rgba(220,60,60,.08)}
+.hj-sec.pend h2{color:var(--red);border-bottom-color:var(--red)}
+.hj-alerta-pend{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 16px;padding:13px 16px;border:0;border-radius:var(--r,12px);background:#c53030;color:#fff;font:inherit;font-size:.86rem;font-weight:600;text-align:left;cursor:pointer}
+.hj-alerta-pend .ico{font-size:1.25rem;line-height:1}
+.hj-alerta-pend:hover{background:#a82424}
+.tab-btn.pend{color:var(--red)}
+.tab-sinal{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:50px;background:#c53030;color:#fff;font-size:.7rem;font-weight:700;vertical-align:middle}
+#aviso-pend{position:fixed;top:14px;left:0;right:0;margin:0 auto;width:fit-content;z-index:10000;display:none;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:12px 14px 12px 16px;border-radius:12px;background:#c53030;color:#fff;font-size:.86rem;font-weight:600;box-shadow:0 8px 28px rgba(0,0,0,.35);cursor:pointer}
+#aviso-pend.show{display:flex;animation:avisoPendIn .3s ease}
+#aviso-pend .ico{font-size:1.2rem;line-height:1}
+#aviso-pend button{flex:none;border:0;border-radius:8px;background:rgba(255,255,255,.18);color:#fff;font:inherit;min-width:32px;min-height:32px;cursor:pointer}
+@keyframes avisoPendIn{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){#aviso-pend.show{animation:none}}
 </style>
 <style id="retoque-visual">
 /* ══ RETOQUE VISUAL — só aparência. Remover este bloco desfaz o estilo novo. ══ */
@@ -803,7 +817,7 @@ button.ent-col:active{scale:1}
     </div>
   </div>
   <div class="tabs-bar" id="therapist-tabs">
-    <button class="tab-btn active" onclick="switchTab('t','hoje',this);renderHoje()">Hoje</button>
+    <button class="tab-btn active" id="tab-t-hoje" onclick="switchTab('t','hoje',this);renderHoje()">Hoje</button>
     <button class="tab-btn" onclick="switchTab('t','perfil',this);initPerfil()">Meu Perfil</button>
     <button class="tab-btn" onclick="switchTab('t','pacientes',this);renderTherapistCards()">Pacientes</button>
     <button class="tab-btn" onclick="switchTab('t','agenda',this);initCal('t')">Agenda</button>
@@ -1093,6 +1107,7 @@ button.ent-col:active{scale:1}
 <div class="notif-panel" id="notif-panel-admin"><div class="notif-panel-header"><h4>Notificações</h4><button onclick="closeNotifPanel('admin')">✕</button></div><div class="notif-list" id="notif-list-admin"></div></div>
 <div class="notif-panel" id="notif-panel-t"><div class="notif-panel-header"><h4>Notificações</h4><button onclick="closeNotifPanel('t')">✕</button></div><div class="notif-list" id="notif-list-t"></div></div>
 <div class="toast" id="toast"></div>
+<div id="aviso-pend" role="alert" aria-live="assertive"><span class="ico">⚠️</span><span id="aviso-pend-txt"></span><button type="button" id="aviso-pend-x" aria-label="Fechar aviso">✕</button></div>
 
 <!-- BOTÃO FLUTUANTE (não aparece no painel já que topbar tem ⚙) -->
 <div class="cfg-overlay" id="cfg-overlay" onclick="closeCfgPanel()"></div>
@@ -1559,10 +1574,10 @@ async function confirmarLoginT(){
   requestNotifPermission().then(granted=>{
     if(granted){showToast('🔔 Notificações ativadas!');startNotifPolling();}
     else showToast('Ative as notificações para receber alertas de novos pacientes!');
-    checkNotifBanner('t');verificarAvisosSessao();
+    checkNotifBanner('t');verificarAvisosSessao();avisarRelatoriosPendentes();
   });
 }
-function logoutTherapist(){hideBlockedBanner();currentTherapist=null;AUTH_TOKEN=null;try{clearSavedSession();}catch(e){}try{stopNotifPolling();}catch(e){}goHome();}
+function logoutTherapist(){try{esconderAvisoPendentes();_pendTab(0);}catch(e){}hideBlockedBanner();currentTherapist=null;AUTH_TOKEN=null;try{clearSavedSession();}catch(e){}try{stopNotifPolling();}catch(e){}goHome();}
 
 // ══ NOTIFICAÇÕES DE DISPOSITIVO ══
 let _notifPollingInterval=null;
@@ -2980,8 +2995,8 @@ function renderTherapistCards(){
     +'</div>'+(next||(['espera','andamento'].includes(p.status)&&(Number(p.sessoes)||0)<6)?'<div class="hj-card-zap hj-acoes">'+_hjZap(p,next)+'</div>':'')+'<div class="pcf">'+btns+'<button class="link-btn" style="margin-left:auto;font-size:.72rem;color:var(--blue)" onclick="openFicha(\''+p.id+'\')">📋 Ver ficha completa</button></div></div>';
   }).join('');
 }
-async function changeSessoes(id,delta){const f=findFicha(id);if(!f)return;const p=f.rec;const n=Math.min(6,Math.max(0,(p.sessoes||0)+delta));if(n===p.sessoes)return;p.sessoes=n;if(n>=6&&p.status!=='finalizado'&&p.status!=='inativo')p.status='finalizado';else if(n>=1&&p.status==='espera')p.status='andamento';else if(n===0&&p.status==='andamento')p.status='espera';const ok=await dbUpdate(f.table,id,{sessoes:n,status:p.status});if(ok){renderTherapistCards();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();showToast(delta>0?'✓ Sessão '+n+'/6 registrada! Status: '+(p.status==='andamento'?'▶️ Em andamento':p.status):'Sessão removida ('+n+'/6)');}}
-async function setStatus(id,s){const f=findFicha(id);if(!f)return;f.rec.status=s;const ok=await dbUpdate(f.table,id,{status:s});if(ok){renderTherapistCards();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();showToast('✓ Status atualizado!');}}
+async function changeSessoes(id,delta){const f=findFicha(id);if(!f)return;const p=f.rec;const n=Math.min(6,Math.max(0,(p.sessoes||0)+delta));if(n===p.sessoes)return;p.sessoes=n;if(n>=6&&p.status!=='finalizado'&&p.status!=='inativo')p.status='finalizado';else if(n>=1&&p.status==='espera')p.status='andamento';else if(n===0&&p.status==='andamento')p.status='espera';const ok=await dbUpdate(f.table,id,{sessoes:n,status:p.status});if(ok){renderTherapistCards();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();atualizarAlertaPendentes();showToast(delta>0?'✓ Sessão '+n+'/6 registrada! Status: '+(p.status==='andamento'?'▶️ Em andamento':p.status):'Sessão removida ('+n+'/6)');}}
+async function setStatus(id,s){const f=findFicha(id);if(!f)return;f.rec.status=s;const ok=await dbUpdate(f.table,id,{status:s});if(ok){renderTherapistCards();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();atualizarAlertaPendentes();showToast('✓ Status atualizado!');}}
 async function setStatusAdmin(id,s){const f=findFicha(id);if(!f)return;f.rec.status=s;const ok=await dbUpdate(f.table,id,{status:s});if(ok){applyFilters();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();showToast('✓ Status atualizado!');}}
 async function updateDev(id,v,n){
   const f=findFicha(id);if(!f)return;const p=f.rec;
@@ -2990,7 +3005,7 @@ async function updateDev(id,v,n){
   devDraftPut(id,n,v);
   p.devolutiva=v;if(n)p.devolutivas[key]=v;
   const ok=await dbUpdate(f.table,id,{devolutiva:v,devolutivas:p.devolutivas});
-  if(ok){devDraftClear(id,n);showToast('✓ Devolutiva salva!');}
+  if(ok){devDraftClear(id,n);atualizarAlertaPendentes();showToast('✓ Devolutiva salva!');}
   else{
     // nao deixa a tela fingir que salvou: desfaz a copia em memoria, o texto segue no rascunho
     p.devolutiva=oldDev;if(n){if(oldVal===undefined)delete p.devolutivas[key];else p.devolutivas[key]=oldVal;}
@@ -3063,18 +3078,21 @@ function renderHoje(){
   const minhas=appointments.filter(a=>porId.has(a.patientId)).sort(_hjOrdem);
   const hoje=minhas.filter(a=>a.date===n.dia),prox=minhas.find(a=>_hjFutura(a,n));
   const nome=a=>_mapaEsc(porId.get(a.patientId).nome),hora=a=>_mapaEsc(String(a.time||'').slice(0,5));
-  const secao=(titulo,itens,vazio)=>'<section class="hj-sec"><h2>'+titulo+'</h2>'+(itens.length?itens.join(''):'<div class="hj-vazio">'+vazio+'</div>')+'</section>';
+  const secao=(titulo,itens,vazio,x)=>'<section class="hj-sec'+(x&&x.cls?' '+x.cls:'')+'"'+(x&&x.id?' id="'+x.id+'"':'')+'><h2>'+titulo+'</h2>'+(itens.length?itens.join(''):'<div class="hj-vazio">'+vazio+'</div>')+'</section>';
   let h='<div class="hj-data">'+n.d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})+'</div>';
+  const _r=_pendResumo();
+  if(_r.total)h+='<button type="button" class="hj-alerta-pend" onclick="irParaPendentes()"><span class="ico">⚠️</span><span>'+_pendTexto(_r)+' — toque para ver</span></button>';
   if(prox){const p=porId.get(prox.patientId);
     h+='<div class="hj-proxima"><div><div class="hj-hora">'+hora(prox)+'</div><small class="hj-sem">'+_hjDia(prox.date)+'</small></div><div class="hj-info"><small>Próxima sessão</small><strong>'+nome(prox)+'</strong><small>'+_mapaEsc(prox.mode||'')+(prox.obs?' · '+_mapaEsc(prox.obs):'')+'</small></div><div class="hj-acoes">'+_hjZap(p,prox)+_hjAcao('Ver ficha','openFicha',p.id)+'</div></div>';
   }
   h+=secao('Sessões de hoje ('+hoje.length+')',hoje.map(a=>{const p=porId.get(a.patientId),passou=!_hjFutura(a,n);
     return'<div class="hj-item'+(passou?' passou':'')+'"><div><strong>'+hora(a)+' · '+nome(a)+'</strong><small>'+_mapaEsc(a.mode||'')+(passou?' · horário já passou':'')+'</small></div><div class="hj-acoes">'+(passou?'':_hjZap(p,a))+_hjAcao('Ver ficha','openFicha',p.id)+'</div></div>';}),'Nenhuma sessão agendada para hoje.');
   const pend=meus.map(p=>[p,_hjPendentes(p)]).filter(x=>x[1].length);
-  h+=secao('Devolutivas pendentes ('+pend.reduce((t,x)=>t+x[1].length,0)+')',pend.map(([p,f])=>'<div class="hj-item"><div><strong>'+_mapaEsc(p.nome)+'</strong><small>'+(f.length>1?'Sessões ':'Sessão ')+f.join(', ')+'</small></div><div class="hj-acoes">'+_hjAcao('Escrever devolutiva','openDevHistory',p.id)+'</div></div>'),'Nenhuma devolutiva pendente.');
+  h+=secao((pend.length?'⚠️ ':'')+'Devolutivas pendentes ('+pend.reduce((t,x)=>t+x[1].length,0)+')',pend.map(([p,f])=>'<div class="hj-item"><div><strong>'+_mapaEsc(p.nome)+'</strong><small>'+(f.length>1?'Sessões ':'Sessão ')+f.join(', ')+'</small></div><div class="hj-acoes">'+_hjAcao('Escrever devolutiva','openDevHistory',p.id)+'</div></div>'),'Nenhuma devolutiva pendente.',{id:'hj-pendentes',cls:pend.length?'pend':''});
   const parados=meus.filter(_hjParado);
   h+=secao('Acompanhamento parado ('+parados.length+')',parados.map(p=>'<div class="hj-item"><div><strong>'+_mapaEsc(p.nome)+'</strong><small>Em andamento, sem próxima sessão agendada</small></div><div class="hj-acoes">'+_hjZap(p,null)+_hjAcao('Agendar','agendarDeHoje',p.id)+'</div></div>'),'Todos os pacientes em andamento têm próxima sessão ou já completaram as 6.');
   box.innerHTML=h;
+  _pendTab(_r.total);
 }
 // atualiza "próxima sessão" e "horário já passou" enquanto a tela fica aberta
 setInterval(()=>{if(currentTherapist&&document.querySelector('#page-t-hoje.active'))renderHoje();},60000);
@@ -3301,6 +3319,7 @@ async function saveRelDev(pid,n){
     const view=document.getElementById('rel-dev-view-'+pid+'-'+n);
     if(view){view.textContent=txt;view.style.cssText='';}
     cancelRelDevEdit(pid,n);
+    atualizarAlertaPendentes();
     showToast('✅ Devolutiva atualizada!');
   }else{
     if(oldVal===undefined)delete p.devolutivas[key];else p.devolutivas[key]=oldVal;
@@ -3424,7 +3443,7 @@ async function checkAutoLogin(){
   }
   if(sess.type==='therapist'&&check.data.role==='therapist'){
     const t=therapists.find(x=>x.id===sess.id);
-    if(t){currentTherapist=t;updateTherapistHeader();await goToScreen('screen-therapist');showToast('Bem-vindo de volta, '+t.nome.split(' ')[0]+'! ✓');requestNotifPermission().then(granted=>{if(granted)startNotifPolling();checkNotifBanner('t');verificarAvisosSessao();});return;}
+    if(t){currentTherapist=t;updateTherapistHeader();await goToScreen('screen-therapist');showToast('Bem-vindo de volta, '+t.nome.split(' ')[0]+'! ✓');requestNotifPermission().then(granted=>{if(granted)startNotifPolling();checkNotifBanner('t');verificarAvisosSessao();avisarRelatoriosPendentes();});return;}
     // sessão inválida (terapeuta removido)
     AUTH_TOKEN=null;clearSavedSession();
   }
@@ -3440,6 +3459,46 @@ function showSuccessOverlay(subtitle){
   requestAnimationFrame(()=>{bar.style.width='100%';});
   setTimeout(()=>{ov.style.display='none';bar.style.width='0%';bar.style.transition='none';requestAnimationFrame(()=>{bar.style.transition='width 2.5s linear';});goHome();},2800);
 }
+// ══ ALERTA DE RELATÓRIOS (DEVOLUTIVAS) PENDENTES ══
+// Aviso vermelho de 10 s ao entrar no painel, sinal ⚠️ na aba Hoje e seção em vermelho na tela Hoje.
+const AVISO_PEND_MS=10000,AVISO_PEND_VOLTA_MS=15*60000;
+let _avisoPendTimer=null,_avisoPendUltimo=0;
+function _pendResumo(){
+  let total=0,pacientes=0;
+  if(currentTherapist)myPatients().forEach(p=>{const f=_hjPendentes(p);if(f.length){total+=f.length;pacientes++;}});
+  return{total,pacientes};
+}
+function _pendTexto(r){return(r.total===1?'Você tem 1 relatório pendente':'Você tem '+r.total+' relatórios pendentes')+(r.pacientes>1?' ('+r.pacientes+' pacientes)':'');}
+function _pendTab(total){
+  const b=document.getElementById('tab-t-hoje');if(!b)return;
+  b.classList.toggle('pend',total>0);
+  b.innerHTML='Hoje'+(total>0?' <span class="tab-sinal" role="img" aria-label="'+total+(total===1?' relatório pendente':' relatórios pendentes')+'">⚠️ '+total+'</span>':'');
+}
+function atualizarAlertaPendentes(){try{renderHoje();}catch(e){}}
+function esconderAvisoPendentes(){clearTimeout(_avisoPendTimer);_avisoPendTimer=null;const b=document.getElementById('aviso-pend');if(b)b.classList.remove('show');}
+function avisarRelatoriosPendentes(){
+  const b=document.getElementById('aviso-pend'),txt=document.getElementById('aviso-pend-txt'),r=_pendResumo();
+  _pendTab(r.total);
+  if(!b||!txt)return false;
+  if(!r.total){esconderAvisoPendentes();return false;}
+  txt.textContent=_pendTexto(r)+'. Toque para ver.';
+  b.classList.add('show');
+  clearTimeout(_avisoPendTimer);_avisoPendTimer=setTimeout(esconderAvisoPendentes,AVISO_PEND_MS);
+  _avisoPendUltimo=Date.now();return true;
+}
+function irParaPendentes(){
+  esconderAvisoPendentes();
+  const btn=document.getElementById('tab-t-hoje');if(btn)switchTab('t','hoje',btn);
+  renderHoje();
+  const s=document.getElementById('hj-pendentes');if(s&&s.scrollIntoView)s.scrollIntoView({behavior:'smooth',block:'start'});
+}
+document.addEventListener('click',e=>{
+  const x=e.target&&e.target.closest&&e.target.closest('#aviso-pend');if(!x)return;
+  if(e.target.closest('#aviso-pend-x'))esconderAvisoPendentes();else irParaPendentes();
+});
+// ao voltar para o painel depois de um tempo fora, avisa de novo
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentTherapist&&Date.now()-_avisoPendUltimo>AVISO_PEND_VOLTA_MS)avisarRelatoriosPendentes();});
+
 // ══ AVISO DE SESSÃO PRÓXIMA ══
 // Avisa o terapeuta AVISO_SESSAO_HORAS antes de cada sessão (uma vez por sessão e horário),
 // por notificação no aparelho (se permitida) e no sino. Funciona com o painel aberto.
