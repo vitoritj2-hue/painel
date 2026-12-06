@@ -1606,10 +1606,10 @@ async function confirmarLoginT(){
   requestNotifPermission().then(granted=>{
     if(granted){showToast('🔔 Notificações ativadas!');startNotifPolling();}
     else showToast('Ative as notificações para receber alertas de novos pacientes!');
-    checkNotifBanner('t');verificarAvisosSessao();avisarRelatoriosPendentes();
+    checkNotifBanner('t');verificarAvisosSessao();avisarRelatoriosPendentes();ativarPush();
   });
 }
-function logoutTherapist(){try{esconderAvisoPendentes();_pendTab(0);}catch(e){}hideBlockedBanner();currentTherapist=null;AUTH_TOKEN=null;try{clearSavedSession();}catch(e){}try{stopNotifPolling();}catch(e){}goHome();}
+function logoutTherapist(){try{desativarPush();}catch(e){}try{esconderAvisoPendentes();_pendTab(0);}catch(e){}hideBlockedBanner();currentTherapist=null;AUTH_TOKEN=null;try{clearSavedSession();}catch(e){}try{stopNotifPolling();}catch(e){}goHome();}
 
 // ══ NOTIFICAÇÕES DE DISPOSITIVO ══
 let _notifPollingInterval=null;
@@ -3476,7 +3476,7 @@ async function checkAutoLogin(){
   }
   if(sess.type==='therapist'&&check.data.role==='therapist'){
     const t=therapists.find(x=>x.id===sess.id);
-    if(t){currentTherapist=t;updateTherapistHeader();await goToScreen('screen-therapist');showToast('Bem-vindo de volta, '+t.nome.split(' ')[0]+'! ✓');requestNotifPermission().then(granted=>{if(granted)startNotifPolling();checkNotifBanner('t');verificarAvisosSessao();avisarRelatoriosPendentes();});return;}
+    if(t){currentTherapist=t;updateTherapistHeader();await goToScreen('screen-therapist');showToast('Bem-vindo de volta, '+t.nome.split(' ')[0]+'! ✓');requestNotifPermission().then(granted=>{if(granted)startNotifPolling();checkNotifBanner('t');verificarAvisosSessao();avisarRelatoriosPendentes();ativarPush();});return;}
     // sessão inválida (terapeuta removido)
     AUTH_TOKEN=null;clearSavedSession();
   }
@@ -3591,6 +3591,40 @@ function renderRelatoriosAbertos(){
       +'<div class="pr-nome">'+_mapaEsc(x.nome)+'<span class="pr-tipo">'+_mapaEsc(x.tipo)+'</span></div>'
       +'<div class="pr-terap">👤 '+_mapaEsc(x.terapeuta)+'</div>'
       +'<div>'+x.falta.map(n=>'<span class="pr-chip">Sessão '+n+'</span>').join('')+'</div></div>').join('');
+}
+
+// ══ PUSH (aviso com o painel fechado) ══
+// O servidor (api/cron-avisos) envia o aviso de sessão para os aparelhos inscritos.
+// Só ativa se o servidor estiver configurado (chaves VAPID) e a permissão estiver concedida.
+let _pushAtivo=false;
+function _b64ToUint8(b64){const pad='='.repeat((4-b64.length%4)%4),raw=atob((b64+pad).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)));}
+async function _pushPost(body,token){
+  const headers={'Content-Type':'application/json'};if(token)headers['Authorization']='Bearer '+token;
+  const r=await fetch('/api/push',{method:'POST',headers,body:JSON.stringify(body)});
+  let j=null;try{j=await r.json();}catch(e){}
+  return{ok:r.ok,status:r.status,data:j&&j.data,error:j&&j.error};
+}
+async function ativarPush(){
+  try{
+    if(!currentTherapist||!AUTH_TOKEN)return false;
+    if(!('serviceWorker' in navigator)||!('PushManager' in window)||typeof Notification==='undefined'||Notification.permission!=='granted')return false;
+    const k=await _pushPost({action:'key'});
+    if(!k.ok||!k.data||!k.data.publicKey)return false; // servidor sem push configurado: segue só com o aviso local
+    const reg=_swReg||await navigator.serviceWorker.ready;
+    const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:_b64ToUint8(k.data.publicKey)});
+    const r=await _pushPost({action:'subscribe',subscription:sub.toJSON()},AUTH_TOKEN);
+    _pushAtivo=r.ok;return r.ok;
+  }catch(e){console.error('ativarPush:',e);return false;}
+}
+async function desativarPush(){ // no logout: este aparelho para de receber os avisos desta conta
+  const token=AUTH_TOKEN;_pushAtivo=false; // lê o token antes de ele ser apagado
+  try{
+    if(!('serviceWorker' in navigator)||!('PushManager' in window))return;
+    const reg=_swReg||await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();
+    if(!sub)return;
+    if(token)await _pushPost({action:'unsubscribe',endpoint:sub.endpoint},token);
+    await sub.unsubscribe();
+  }catch(e){}
 }
 
 // ══ AVISO DE SESSÃO PRÓXIMA ══

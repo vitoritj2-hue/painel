@@ -65,6 +65,22 @@ self.addEventListener('message', e => {
   }
 });
 
+// Push do servidor (aviso de sessão com o painel fechado).
+// Todo push precisa mostrar uma notificação (userVisibleOnly), então sempre mostramos.
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Transformar', {
+    body: d.body || '',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-96.png',
+    vibrate: [200, 100, 200],
+    tag: d.tag || 'transformar-notif',
+    renotify: true,
+    data: { url: d.url || '/' }
+  }));
+});
+
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(

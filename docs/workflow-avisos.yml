@@ -1,0 +1,24 @@
+name: Avisos de sessão (push)
+
+# Chama a API que envia o aviso de sessão 6h antes, mesmo com o painel fechado.
+# Precisa dos segredos CRON_SECRET e SITE_URL (Settings > Secrets and variables > Actions).
+# Sem eles, o job não faz nada.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  avisos:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Chamar /api/cron-avisos
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ] || [ -z "$SITE_URL" ]; then
+            echo "CRON_SECRET/SITE_URL não configurados; nada a fazer."
+            exit 0
+          fi
+          curl -fsS --max-time 30 -H "Authorization: Bearer $CRON_SECRET" "${SITE_URL%/}/api/cron-avisos"
