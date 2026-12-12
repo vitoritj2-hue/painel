@@ -1,6 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
+import { T, garantirTabelas } from './_tabelas.js';
 
 const sql = neon(process.env.DATABASE_URL);
 const AUTH_SECRET = process.env.AUTH_SECRET;
@@ -55,11 +56,19 @@ export default async function handler(req, res) {
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch {} }
-  const { action, table, id, data, fields, order, limit, offset, orderField } = body || req.query;
+  const { action, table, id, data, fields, order, limit, offset, orderField, escopo: escopoPedido } = body || req.query;
+
+  // Escopo dos dados: 'pago' (padrão, tabelas originais) ou 'gratuito' (tabelas com prefixo g_).
+  // O gratuito só pode ser acessado pelo administrador; terapeuta do pago nunca enxerga essas tabelas.
+  const escopo = (escopoPedido === undefined || escopoPedido === null || escopoPedido === '') ? 'pago' : escopoPedido;
+  if (escopo !== 'pago' && escopo !== 'gratuito') return res.status(400).json({ error: 'Escopo inválido.' });
+  if (escopo === 'gratuito' && session.role !== 'admin') return res.status(403).json({ error: 'Apenas o administrador acessa os dados do gratuito.' });
 
   try {
+    if (escopo === 'gratuito') await garantirTabelas(sql); // cria as tabelas g_ que ainda não existirem
+
     if (req.method === 'GET' || action === 'select') {
-      const t = sanitizeTable(table);
+      const t = sanitizeTable(table, escopo);
       const lim = parseInt(limit) || 1000;
       const off = parseInt(offset) || 0;
       const ord = sanitizeField(orderField || 'created_at');
@@ -69,7 +78,7 @@ export default async function handler(req, res) {
     }
 
     if (action === 'insert') {
-      const t = sanitizeTable(table);
+      const t = sanitizeTable(table, escopo);
       const payload = await hashPasswordIfPresent(table, data);
       const keys = Object.keys(payload).map(sanitizeColumn);
       const vals = Object.values(payload);
@@ -80,7 +89,7 @@ export default async function handler(req, res) {
     }
 
     if (action === 'update') {
-      const t = sanitizeTable(table);
+      const t = sanitizeTable(table, escopo);
       const payload = await hashPasswordIfPresent(table, fields);
       const keys = Object.keys(payload).map(sanitizeColumn);
       const vals = keys.map(k => {
@@ -114,7 +123,7 @@ export default async function handler(req, res) {
     }
 
     if (action === 'upsert') {
-      const t = sanitizeTable(table);
+      const t = sanitizeTable(table, escopo);
       const payload = await hashPasswordIfPresent(table, data);
       const keys = Object.keys(payload).map(sanitizeColumn);
       const vals = Object.values(payload);
@@ -126,7 +135,7 @@ export default async function handler(req, res) {
     }
 
     if (action === 'delete') {
-      const t = sanitizeTable(table);
+      const t = sanitizeTable(table, escopo);
       await sql(`DELETE FROM ${t} WHERE id = $1`, [id]);
       return res.json({ data: null, error: null });
     }
@@ -160,8 +169,9 @@ const ALLOWED_TABLES = ['fichas_triagem', 'terapeutas', 'agendamentos', 'admin_n
 const ALLOWED_FIELDS  = ['created_at', 'date', 'id', 'nome', 'status', 'updated_at'];
 const SAFE_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
-function sanitizeTable(t) {
+function sanitizeTable(t, escopo = 'pago') {
   if (!ALLOWED_TABLES.includes(t)) throw new Error('Tabela não permitida: ' + t);
+  if (escopo === 'gratuito') return T(t); // public."g_<tabela>"
   return `public."${t}"`;
 }
 function sanitizeField(f) {
