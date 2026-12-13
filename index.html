@@ -394,6 +394,16 @@ tr:hover td{background:rgba(255,255,255,.015)}
 
 .offline-banner{position:fixed;top:0;left:0;right:0;z-index:9999;background:#c0392b;color:#fff;text-align:center;padding:10px 16px;font-size:.88rem;font-weight:600;display:none;align-items:center;justify-content:center;gap:8px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
 .offline-banner.show{display:flex}
+
+/* ── Modo pago / gratuito (admin) ── */
+.modo-switch{display:flex;border:1px solid var(--border);border-radius:999px;overflow:hidden;flex-shrink:0}
+.modo-switch button{background:transparent;border:0;color:var(--text2);font:inherit;font-size:.72rem;font-weight:600;padding:5px 11px;cursor:pointer;white-space:nowrap}
+.modo-switch button.active{background:var(--blue);color:#fff}
+.modo-switch button[data-modo="gratuito"].active{background:#10b981;color:#fff}
+.modo-banner{display:none;align-items:center;justify-content:center;gap:8px;padding:8px 14px;background:rgba(16,185,129,.14);border-bottom:1px solid rgba(16,185,129,.45);color:#34d399;font-size:.78rem;text-align:center}
+body[data-modo="gratuito"] .modo-banner{display:flex}
+body[data-modo="gratuito"] .so-pago{display:none!important}
+@media(max-width:520px){.modo-switch button{padding:5px 8px;font-size:.68rem}}
 </style>
 <style id="terapeuta-hoje">
 .hj-data{font-size:.82rem;color:var(--text2);margin:-14px 0 18px}
@@ -620,12 +630,14 @@ button.ent-col:active{scale:1}
       <div id="notif-perm-banner-admin" style="display:none;background:rgba(79,142,247,.12);border:1px solid rgba(79,142,247,.3);border-radius:8px;padding:5px 12px;font-size:.74rem;color:var(--blue);cursor:pointer;display:flex;align-items:center;gap:6px" onclick="ativarNotificacoes('admin')">
         🔔 Ativar notificações
       </div>
+      <div class="modo-switch" id="modo-switch" role="group" aria-label="Atendimento"><button type="button" class="active" data-modo="pago" onclick="setModo('pago')">Pago</button><button type="button" data-modo="gratuito" onclick="setModo('gratuito')">Gratuito</button></div>
       <button class="notif-btn" onclick="toggleNotifPanel('admin')" aria-label="Notificações" title="Notificações"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="notif-dot" id="notif-dot-admin"></span></button>
       <button class="cfg-btn" onclick="openCfgPanel()" title="Acessibilidade">⚙</button>
       <div class="topbar-user"><div class="topbar-avatar">AD</div><span>Admin</span></div>
       <button class="topbar-logout" onclick="AUTH_TOKEN=null;try{clearSavedSession();}catch(e){}goHome()">Sair</button>
     </div>
   </div>
+  <div class="modo-banner" id="modo-banner">🌱 Atendimento <strong>GRATUITO</strong> — você está vendo e editando os dados separados do gratuito.</div>
   <div class="tabs-bar" id="admin-tabs">
     <button class="tab-btn active" onclick="switchTab('admin','dashboard',this)">Dashboard</button>
     <button class="tab-btn" onclick="switchTab('admin','fichas',this)">Fichas</button>
@@ -633,7 +645,7 @@ button.ent-col:active{scale:1}
     <button class="tab-btn" onclick="switchTab('admin','terapeutas',this);renderTherapistAdmin()">Terapeutas</button>
     <button class="tab-btn" onclick="switchTab('admin','agenda',this);initCal('admin');populateAdminAgendaFilter()">Agenda</button>
     <button class="tab-btn" onclick="switchTab('admin','relatorio',this);renderRelatorioList('admin')">Relatórios</button>
-    <button class="tab-btn" onclick="switchTab('admin','assinaturas',this);renderAssinaturasTab()">Assinaturas</button>
+    <button class="tab-btn so-pago" onclick="switchTab('admin','assinaturas',this);renderAssinaturasTab()">Assinaturas</button>
   </div>
   <div class="page-content">
 
@@ -797,7 +809,7 @@ button.ent-col:active{scale:1}
     </div>
 
 
-    <div class="page" id="page-admin-assinaturas">
+    <div class="page so-pago" id="page-admin-assinaturas">
       <div class="page-title">Assinaturas de Consentimento</div>
 
       <!-- Stats -->
@@ -1102,7 +1114,7 @@ button.ent-col:active{scale:1}
 <div class="modal-overlay" id="modal-reset" onclick="if(event.target===this)closeOverlay('modal-reset')"><div class="modal sm">
   <div class="modal-header"><h3>Limpar dados</h3><button class="modal-close" onclick="closeOverlay('modal-reset')">✕</button></div>
   <div class="modal-body">
-    <p style="font-size:.82rem;color:var(--text2);margin-bottom:18px">Apagará <strong style="color:var(--text)">todos</strong> os dados. Irreversível.</p>
+    <p style="font-size:.82rem;color:var(--text2);margin-bottom:18px">Apagará <strong style="color:var(--text)">todos</strong> os dados <strong id="reset-escopo" style="color:var(--text)">do atendimento PAGO</strong>. Irreversível.</p>
     <div style="display:flex;gap:10px"><button class="btn-secondary" style="flex:1" onclick="closeOverlay('modal-reset')">Cancelar</button><button class="btn-danger" style="flex:1" onclick="resetAll()">Confirmar</button></div>
   </div>
 </div></div>
@@ -1161,6 +1173,7 @@ button.ent-col:active{scale:1}
 // ══ AUTENTICAÇÃO ══
 let AUTH_TOKEN = null;
 const _authApi = async (body) => {
+  if (body && (body.action === 'login-admin' || body.action === 'login-therapist')) resetModo();
   try {
     const headers = {'Content-Type':'application/json'};
     if (AUTH_TOKEN) headers['Authorization'] = 'Bearer ' + AUTH_TOKEN;
@@ -1173,12 +1186,16 @@ const _authApi = async (body) => {
   }
 };
 
+// ══ MODO (pago / gratuito) ══
+// Só o admin pode usar o modo "gratuito". Todo o resto (login, terapeutas) fica sempre em "pago".
+let MODO = 'pago', _modoVersao = 0; // _modoVersao invalida respostas em voo quando o modo muda
+
 // ══ NEON DB ══
 const _api = async (body) => {
   try {
     const headers = {'Content-Type':'application/json'};
     if (AUTH_TOKEN) headers['Authorization'] = 'Bearer ' + AUTH_TOKEN;
-    const r = await fetch('/api/db', { method: 'POST', headers, body: JSON.stringify(body) });
+    const r = await fetch('/api/db', { method: 'POST', headers, body: JSON.stringify(MODO === 'gratuito' ? { ...body, escopo: 'gratuito' } : body) });
     if(!r.ok){try{const e=await r.json();return{data:null,error:e.error||'HTTP '+r.status};}catch{return{data:null,error:'HTTP '+r.status};}}
     return r.json();
   } catch(e) {
@@ -1354,6 +1371,7 @@ async function loadData(){
   checkOnlineStatus();
   if(!navigator.onLine){showGlobalLoading(false);return;}
   showGlobalLoading(true);
+  const _v=_modoVersao;
   try{
     const safe=async(query,fallback=[])=>{try{const r=await query;if(r.error)console.error('loadData:',r.error);return r.data||fallback;}catch(e){console.error('loadData catch:',e);return fallback;}};
     const[pData,tData,aData,nData,cData]=await Promise.all([
@@ -1363,6 +1381,7 @@ async function loadData(){
       safe(db.from('admin_notificacoes').select('*').order('created_at',{ascending:false}).range(0,49)),
       safe(db.from('fichas_casal').select('*').order('created_at',{ascending:false}))
     ]);
+    if(_v!==_modoVersao)return; // o modo mudou durante a carga: descarta a resposta antiga
     _hasMorePatients=false;
 patients=pData.map(mapPatient);
     therapists=tData.map(normalizeTherapist);
@@ -1381,9 +1400,11 @@ function startAdminNotifPolling(){
 
   // Poll Neon every 20 seconds for new fichas
   _realtimeChannelAdmin = setInterval(async ()=>{
+    const _v=_modoVersao;
     try {
       // Check fichas_triagem
       const {data: newFichas} = await db.from('fichas_triagem').select('*').order('created_at',{ascending:false}).limit(5);
+      if(_v!==_modoVersao)return;
       if(newFichas){
         for(const row of newFichas){
           if(!_knownFichasIds.has(row.id)){
@@ -1400,6 +1421,7 @@ function startAdminNotifPolling(){
       }
       // Check fichas_casal
       const {data: newCasais} = await db.from('fichas_casal').select('*').order('created_at',{ascending:false}).limit(5);
+      if(_v!==_modoVersao)return;
       if(newCasais){
         for(const c of newCasais){
           if(!_knownCasaisIds.has(c.id)){
@@ -1435,6 +1457,7 @@ async function addAdminNotification(icon,cls,title,desc){
 
 // ══ NAVEGAÇÃO ══
 function goHome(){
+  resetModo();
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.getElementById('screen-painel-login').classList.add('active');
   currentTherapist=null;
@@ -2358,6 +2381,28 @@ async function resetAll(){
 }
 
 // ══ ADMIN ══
+// ══ MODO: PAGO / GRATUITO ══
+function aplicarModoUI(){
+  document.body.dataset.modo = MODO;
+  document.querySelectorAll('#modo-switch button').forEach(b => b.classList.toggle('active', b.dataset.modo === MODO));
+  const alvo = document.getElementById('reset-escopo');
+  if (alvo) alvo.textContent = MODO === 'gratuito' ? 'do atendimento GRATUITO' : 'do atendimento PAGO';
+}
+function resetModo(){ MODO = 'pago'; _modoVersao++; aplicarModoUI(); }
+async function setModo(novo){
+  if (novo === MODO || (novo !== 'pago' && novo !== 'gratuito')) return;
+  stopAdminNotifPolling();
+  MODO = novo; _modoVersao++;
+  // esvazia tudo o que pertence ao modo anterior antes de carregar o novo
+  patients=[];appointments=[];therapists=[];adminNotifications=[];currentCasais=[];contratos=[];_agendaTerapeutaId='';
+  const ft=document.getElementById('filter-terapeuta'); if(ft) ft.value='';
+  const sq=document.getElementById('search-q'); if(sq) sq.value='';
+  aplicarModoUI();
+  switchTab('admin','dashboard',document.querySelector('#admin-tabs .tab-btn')); // a aba Assinaturas só existe no pago
+  await refreshAdmin();
+  if (document.getElementById('screen-admin').classList.contains('active')) startAdminNotifPolling();
+  showToast(novo === 'gratuito' ? '🌱 Atendimento gratuito' : 'Atendimento pago');
+}
 async function refreshAdmin(){await loadData();updateMetrics();populateFilterTerapeuta();applyFilters();renderFichasTable(patients);renderCasaisTable(currentCasais);populateContractSelect('admin');renderNotifPanel('admin');}
 
 function renderDashboardPending(){
