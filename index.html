@@ -359,6 +359,14 @@ tr:hover td{background:rgba(255,255,255,.015)}
 .pr-tipo{margin-left:6px;font-size:.66rem;font-weight:500;color:var(--text3)}
 .pr-terap{font-size:.8rem;color:var(--text2)}
 .pr-chip{display:inline-block;margin:2px 4px 2px 0;padding:2px 9px;border-radius:50px;background:rgba(220,60,60,.14);color:var(--red);font-size:.7rem;font-weight:600}
+.pr-rodape{padding:12px 18px;border-top:1px solid var(--border);text-align:center}
+.pr-ver{background:var(--bg3);border:1px solid var(--border2);color:var(--text);padding:9px 26px;border-radius:50px;font:600 .8rem inherit;font-family:inherit;cursor:pointer}
+.pr-ver:hover,.pr-ver:focus-visible{border-color:var(--red);color:var(--red)}
+#modal-relatorios{z-index:499}
+#modal-relatorios .modal{max-width:880px;display:flex;flex-direction:column;overflow:hidden;height:85vh}
+.pr-busca{display:flex;flex-wrap:wrap;gap:10px;padding:12px 18px}
+.pr-busca input{flex:1 1 220px;min-width:0;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;color:var(--text);padding:9px 12px;font-size:.84rem;font-family:inherit}
+#pr-lista-modal{overflow-y:auto;flex:1;min-height:0}
 .pr-ok{padding:22px 18px;text-align:center;color:var(--teal);font-size:.86rem;font-weight:600}
 @media (max-width:640px){.pr-cab{display:none}.pr-row{grid-template-columns:1fr}}
 .empty-state .es-icon{font-size:32px;margin-bottom:10px;opacity:.4}
@@ -673,10 +681,10 @@ button.ent-col:active{scale:1}
       <div class="data-card" id="pr-card">
         <div class="data-card-header">
           <h2 class="data-card-title" id="pr-titulo">Relatórios em aberto</h2>
-          <select class="filter-select" id="pr-filtro" aria-label="Filtrar por terapeuta" onchange="renderRelatoriosAbertos()"><option value="">Todos os terapeutas</option></select>
         </div>
         <div class="pr-kpis" id="pr-kpis"></div>
         <div id="pr-lista"></div>
+        <div class="pr-rodape" id="pr-rodape"><button type="button" class="pr-ver" id="pr-ver" onclick="abrirRelatoriosTodos()">Ver todos</button></div>
       </div>
       <div class="data-card" id="entradas-card">
         <div class="data-card-header">
@@ -1142,6 +1150,14 @@ button.ent-col:active{scale:1}
   </div>
 </div></div>
 
+<div class="modal-overlay" id="modal-relatorios" onclick="if(event.target===this)closeOverlay('modal-relatorios')" onkeydown="if(event.key==='Escape')closeOverlay('modal-relatorios')"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="pr-modal-titulo">
+  <div class="modal-header"><h3 id="pr-modal-titulo">Relatórios em aberto</h3><button class="modal-close" aria-label="Fechar" onclick="closeOverlay('modal-relatorios')">✕</button></div>
+  <div class="pr-busca">
+    <input type="search" id="pr-busca" placeholder="Buscar paciente ou terapeuta..." aria-label="Buscar paciente ou terapeuta" autocomplete="off" oninput="renderRelatoriosModal()">
+    <select class="filter-select" id="pr-filtro" aria-label="Filtrar por terapeuta" onchange="renderRelatoriosModal()"><option value="">Todos os terapeutas</option></select>
+  </div>
+  <div id="pr-lista-modal"></div>
+</div></div>
 <div class="modal-overlay" id="modal-dev-history" onclick="if(event.target===this)closeOverlay('modal-dev-history')"><div class="modal">
   <div class="modal-header"><h3 id="dev-history-title">Devolutivas</h3><button class="modal-close" onclick="closeOverlay('modal-dev-history')">✕</button></div>
   <div class="modal-body"><p style="font-size:.76rem;color:var(--text2);margin-bottom:12px">Clique em uma sessão para expandir.</p><div id="dev-history-list"></div></div>
@@ -3618,15 +3634,40 @@ function _prLista(){
   patients.forEach(p=>add(p,false));currentCasais.forEach(c=>add(c,true));
   return itens;
 }
-function renderRelatoriosAbertos(){
-  const card=document.getElementById('pr-card'),sel=document.getElementById('pr-filtro'),kp=document.getElementById('pr-kpis'),box=document.getElementById('pr-lista');
-  if(!card||!sel||!kp||!box)return;
-  const todos=_prLista().sort((a,b)=>b.falta.length-a.falta.length||a.nome.localeCompare(b.nome,'pt-BR'));
+function _prOrdenados(){return _prLista().sort((a,b)=>b.falta.length-a.falta.length||a.nome.localeCompare(b.nome,'pt-BR'));}
+function _prTabela(lista){
+  return '<div class="pr-cab"><span>Paciente</span><span>Terapeuta</span><span>Sessões sem relatório</span></div>'
+    +lista.map(x=>'<div class="pr-row" role="button" tabindex="0" onclick="abrirFichaAlerta(\''+_mapaEsc(x.id)+'\',\''+(x.casal?'fichas_casal':'fichas_triagem')+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click();}">'
+      +'<div class="pr-nome">'+_mapaEsc(x.nome)+'<span class="pr-tipo">'+_mapaEsc(x.tipo)+'</span></div>'
+      +'<div class="pr-terap">👤 '+_mapaEsc(x.terapeuta)+'</div>'
+      +'<div>'+x.falta.map(n=>'<span class="pr-chip">Sessão '+n+'</span>').join('')+'</div></div>').join('');
+}
+// Busca sem diferenciar maiúsculas nem acentos
+function _prNorm(t){return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();}
+function abrirRelatoriosTodos(){
+  document.getElementById('pr-busca').value='';document.getElementById('pr-filtro').value='';
+  renderRelatoriosModal();
+  document.getElementById('modal-relatorios').classList.add('open');
+  document.getElementById('pr-busca').focus();
+}
+function renderRelatoriosModal(){
+  const sel=document.getElementById('pr-filtro'),box=document.getElementById('pr-lista-modal');
+  if(!sel||!box)return;
+  const todos=_prOrdenados();
   const porT=new Map();todos.forEach(x=>{const o=porT.get(x.tid)||{nome:x.terapeuta,n:0};o.n++;porT.set(x.tid,o);});
   const atual=sel.value;
   sel.innerHTML='<option value="">Todos os terapeutas</option>'+[...porT.entries()].sort((a,b)=>a[1].nome.localeCompare(b[1].nome,'pt-BR')).map(([k,o])=>'<option value="'+_mapaEsc(k)+'">'+_mapaEsc(o.nome)+' ('+escHtml(o.n)+')</option>').join('');
   sel.value=porT.has(atual)?atual:'';
-  const lista=sel.value?todos.filter(x=>x.tid===sel.value):todos;
+  const q=_prNorm(document.getElementById('pr-busca').value);
+  const lista=todos.filter(x=>(!sel.value||x.tid===sel.value)&&(!q||_prNorm(x.nome).includes(q)||_prNorm(x.terapeuta).includes(q)));
+  document.getElementById('pr-modal-titulo').textContent='Relatórios em aberto ('+lista.length+')';
+  box.innerHTML=lista.length?_prTabela(lista):'<div class="pr-ok">Nenhum resultado para essa busca.</div>';
+}
+function renderRelatoriosAbertos(){
+  const card=document.getElementById('pr-card'),kp=document.getElementById('pr-kpis'),box=document.getElementById('pr-lista');
+  if(!card||!kp||!box)return;
+  const todos=_prOrdenados();
+  const porT=new Map();todos.forEach(x=>{const o=porT.get(x.tid)||{nome:x.terapeuta,n:0};o.n++;porT.set(x.tid,o);});
   const totalRel=todos.reduce((t,x)=>t+x.falta.length,0);
   const comSessao=r=>r.status!=='inativo'&&(Number(r.sessoes)||0)>=1;
   const base=patients.filter(comSessao).length+currentCasais.filter(comSessao).length;
@@ -3635,12 +3676,12 @@ function renderRelatoriosAbertos(){
   kp.innerHTML='<div class="pr-kpi'+(todos.length?' red':'')+'"><b>'+todos.length+'</b><span>'+(todos.length===1?'paciente com relatório em aberto':'pacientes com relatórios em aberto')+' (de '+base+' com sessões realizadas)</span></div>'
     +'<div class="pr-kpi'+(totalRel?' red':'')+'"><b>'+totalRel+'</b><span>'+(totalRel===1?'relatório pendente no total':'relatórios pendentes no total')+'</span></div>'
     +'<div class="pr-kpi"><b>'+escHtml(porT.size)+'</b><span>'+(porT.size===1?'terapeuta com pendências':'terapeutas com pendências')+'</span></div>';
+  const rodape=document.getElementById('pr-rodape');
+  rodape.style.display=todos.length?'':'none';
+  document.getElementById('pr-ver').textContent='Ver todos ('+todos.length+')';
+  if(document.getElementById('modal-relatorios').classList.contains('open'))renderRelatoriosModal();
   if(!todos.length){box.innerHTML='<div class="pr-ok">✅ Nenhum relatório em aberto. Todos os pacientes estão em dia.</div>';return;}
-  box.innerHTML='<div class="pr-cab"><span>Paciente</span><span>Terapeuta</span><span>Sessões sem relatório</span></div>'
-    +lista.map(x=>'<div class="pr-row" role="button" tabindex="0" onclick="abrirFichaAlerta(\''+_mapaEsc(x.id)+'\',\''+(x.casal?'fichas_casal':'fichas_triagem')+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click();}">'
-      +'<div class="pr-nome">'+_mapaEsc(x.nome)+'<span class="pr-tipo">'+_mapaEsc(x.tipo)+'</span></div>'
-      +'<div class="pr-terap">👤 '+_mapaEsc(x.terapeuta)+'</div>'
-      +'<div>'+x.falta.map(n=>'<span class="pr-chip">Sessão '+n+'</span>').join('')+'</div></div>').join('');
+  box.innerHTML=_prTabela(todos.slice(0,5)); // só uma prévia; a lista completa fica no modal
 }
 
 // ══ PUSH (aviso com o painel fechado) ══
