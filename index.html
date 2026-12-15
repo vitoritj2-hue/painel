@@ -1324,7 +1324,11 @@ function devDraftPut(pid,n,txt){try{localStorage.setItem(_devDraftKey(pid,n),JSO
 function devDraftGet(pid,n){try{const k=_devDraftKey(pid,n),r=JSON.parse(localStorage.getItem(k)||'null');if(!r||typeof r.txt!=='string')return null;if(Date.now()-r.em>DEV_DRAFT_TTL){localStorage.removeItem(k);return null;}return r.txt;}catch(e){return null;}}
 function devDraftClear(pid,n){try{localStorage.removeItem(_devDraftKey(pid,n));}catch(e){}}
 function devDraftPurge(){try{Object.keys(localStorage).filter(k=>k.startsWith(DEV_DRAFT_PREFIX)).forEach(k=>{let r=null;try{r=JSON.parse(localStorage.getItem(k)||'null');}catch(e){}if(!r||Date.now()-r.em>DEV_DRAFT_TTL)localStorage.removeItem(k);});}catch(e){}}
-function escHtml(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+class SafeHtml{constructor(s){this.s=s;}}
+const safeHtml=s=>new SafeHtml(s); // trecho de HTML já montado (com os valores internos escapados)
+function escHtml(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+// Para valores dentro de um JS inline (onclick="fn('...')"): escapa o JS e depois o HTML
+function escJs(s){return escHtml(String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/[\r\n\u2028\u2029]/g,' '));}
 devDraftPurge();
 // Se o app for para segundo plano com o cursor num campo de devolutiva, dispara o salvamento.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)return;const a=document.activeElement;if(a&&a.classList&&a.classList.contains('dev-txt')){try{a.dispatchEvent(new Event('change',{bubbles:true}));}catch(e){}}});
@@ -1361,7 +1365,7 @@ function mapPatient(r){
   let sintomas=[];try{sintomas=typeof r.sintomas==='string'?JSON.parse(r.sintomas):(r.sintomas||[]);}catch(e){sintomas=[];}
   let devolutivas={};try{devolutivas=typeof r.devolutivas==='string'?JSON.parse(r.devolutivas):(r.devolutivas||{});}catch(e){devolutivas={};}
   const sm={'pendente':'espera','obs':'espera','imprevisto':'pausado','espera':'espera','andamento':'andamento','pausado':'pausado','finalizado':'finalizado','inativo':'inativo'};
-  return{id:r.id,tipo:r.tipo||'Adulto',nome:r.nome||'—',nasc:r.nasc||'',cpf:r.cpf||'',tel:r.tel||'',email:r.email||'',sexo:r.sexo||'',ecivil:r.ecivil||'',cidade:r.cidade||'',estado:r.estado||'',queixa:r.queixa||'',terapia:r.terapia||'',med:r.med||'',sintomas,religiao:r.religiao||'',renda:r.renda||'',auxilio:r.auxilio||'',motivacao:r.motivacao||'',expectativa:r.expectativa||'',dias:r.dias||'',periodo:r.periodo||'',preferenciaT:r.preferenciaT||'',horarioPreferido:r.horarioPreferido||'',escola:r.escola||'',resp:r.resp||'',parent:r.parent||'',hist:r.hist||'',reside:r.reside||'',data:r.created_at?new Date(r.created_at).toLocaleDateString('pt-BR'):'',status:sm[r.status]||'andamento',sessoes:r.sessoes||0,devolutiva:r.devolutiva||'',obs:r.obs||'',therapistId:r.therapistId||null,devolutivas,alertaVisto:r.alerta_visto_em||'',assinatura_consentimento:r.assinatura_consentimento||null};
+  return{id:r.id,tipo:r.tipo||'Adulto',nome:r.nome||'—',nasc:r.nasc||'',cpf:r.cpf||'',tel:r.tel||'',email:r.email||'',sexo:r.sexo||'',ecivil:r.ecivil||'',cidade:r.cidade||'',estado:r.estado||'',queixa:r.queixa||'',terapia:r.terapia||'',med:r.med||'',sintomas,religiao:r.religiao||'',renda:r.renda||'',auxilio:r.auxilio||'',motivacao:r.motivacao||'',expectativa:r.expectativa||'',dias:r.dias||'',periodo:r.periodo||'',preferenciaT:r.preferenciaT||'',horarioPreferido:r.horarioPreferido||'',escola:r.escola||'',resp:r.resp||'',parent:r.parent||'',hist:r.hist||'',reside:r.reside||'',data:r.created_at?new Date(r.created_at).toLocaleDateString('pt-BR'):'',status:sm[r.status]||'andamento',sessoes:parseInt(r.sessoes,10)||0,devolutiva:r.devolutiva||'',obs:r.obs||'',therapistId:r.therapistId||null,devolutivas,alertaVisto:r.alerta_visto_em||'',assinatura_consentimento:r.assinatura_consentimento||null};
 }
 
 let _patientsPage=0,_hasMorePatients=false;
@@ -1799,17 +1803,17 @@ function renderAssinaturasTab() {
       ? '<span style="font-size:.7rem;padding:2px 10px;border-radius:50px;background:rgba(45,212,170,.1);color:var(--teal);border:1px solid rgba(45,212,170,.25);font-weight:600">✅ Assinado</span>'
       : '<span style="font-size:.7rem;padding:2px 10px;border-radius:50px;background:rgba(240,180,41,.1);color:var(--yellow);border:1px solid rgba(240,180,41,.25);font-weight:600">⏳ Pendente</span>';
     const signInfo = signed
-      ? '<span style="font-size:.68rem;color:var(--teal)">✍ Assinado em ' + p.assinatura_consentimento + '</span>'
+      ? '<span style="font-size:.68rem;color:var(--teal)">✍ Assinado em ' + escHtml(p.assinatura_consentimento) + '</span>'
       : '<span style="font-size:.68rem;color:var(--text3)">✍ Aguardando assinatura</span>';
 
     return '<div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)">'
-      + '<div style="width:36px;height:36px;border-radius:9px;background:var(--grad);display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:.8rem;flex-shrink:0">' + initials(p.nome) + '</div>'
+      + '<div style="width:36px;height:36px;border-radius:9px;background:var(--grad);display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:.8rem;flex-shrink:0">' + escHtml(initials(p.nome)) + '</div>'
       + '<div style="flex:1;min-width:0">'
-        + '<div style="font-size:.85rem;font-weight:600;color:var(--text)">' + p.nome + '</div>'
-        + '<div style="font-size:.72rem;color:var(--text3);margin-top:2px">' + p.tipo + (t ? ' · ' + t.nome : '') + '</div>'
+        + '<div style="font-size:.85rem;font-weight:600;color:var(--text)">' + escHtml(p.nome) + '</div>'
+        + '<div style="font-size:.72rem;color:var(--text3);margin-top:2px">' + escHtml(p.tipo) + (t ? ' · ' + escHtml(t.nome) : '') + '</div>'
         + '<div style="margin-top:4px">' + signInfo + '</div>'
       + '</div>'
-      + '<div style="flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;gap:6px">'        + badge        + (signed ? '<button class="btn-primary" style="font-size:.72rem;padding:4px 10px;margin-top:2px" onclick="gerarDocumentoConsentimento(\'' + p.id + '\')" >📄 Gerar doc.</button>' : '')        + '</div>'
+      + '<div style="flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;gap:6px">'        + badge        + (signed ? '<button class="btn-primary" style="font-size:.72rem;padding:4px 10px;margin-top:2px" onclick="gerarDocumentoConsentimento(\'' + escJs(p.id) + '\')" >📄 Gerar doc.</button>' : '')        + '</div>'
       + '</div>';
   }).join('');
 }
@@ -1833,7 +1837,7 @@ function gerarDocumentoConsentimento(pid) {
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<title>Termo de Consentimento — ${p.nome}</title>
+<title>Termo de Consentimento — ${escHtml(p.nome)}</title>
 <style>
   @page { size: A4; margin: 2.5cm 2cm; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -1871,12 +1875,12 @@ function gerarDocumentoConsentimento(pid) {
 <div class="section">
   <div class="section-title">Dados do Paciente</div>
   <div class="info-grid">
-    <div class="info-row"><span class="info-label">Nome:</span> ${p.nome}</div>
-    <div class="info-row"><span class="info-label">Tipo:</span> ${p.tipo}</div>
-    <div class="info-row"><span class="info-label">Telefone:</span> ${p.tel || '—'}</div>
-    <div class="info-row"><span class="info-label">E-mail:</span> ${p.email || '—'}</div>
-    <div class="info-row"><span class="info-label">Terapeuta:</span> ${t ? t.nome : '—'}</div>
-    <div class="info-row"><span class="info-label">Data de adesão:</span> ${p.data || '—'}</div>
+    <div class="info-row"><span class="info-label">Nome:</span> ${escHtml(p.nome)}</div>
+    <div class="info-row"><span class="info-label">Tipo:</span> ${escHtml(p.tipo)}</div>
+    <div class="info-row"><span class="info-label">Telefone:</span> ${escHtml(p.tel) || '—'}</div>
+    <div class="info-row"><span class="info-label">E-mail:</span> ${escHtml(p.email) || '—'}</div>
+    <div class="info-row"><span class="info-label">Terapeuta:</span> ${t ? escHtml(t.nome) : '—'}</div>
+    <div class="info-row"><span class="info-label">Data de adesão:</span> ${escHtml(p.data) || '—'}</div>
   </div>
 </div>
 
@@ -1919,15 +1923,15 @@ function gerarDocumentoConsentimento(pid) {
   <div class="sig-grid">
     <div class="sig-box">
       <div class="sig-line"></div>
-      <div class="sig-label"><strong>${p.nome}</strong><br>Assinatura do Paciente / Responsável</div>
+      <div class="sig-label"><strong>${escHtml(p.nome)}</strong><br>Assinatura do Paciente / Responsável</div>
     </div>
     <div class="sig-box">
       <div class="sig-line"></div>
-      <div class="sig-label"><strong>${t ? t.nome : 'Terapeuta Responsável'}</strong><br>Assinatura do Terapeuta</div>
+      <div class="sig-label"><strong>${t ? escHtml(t.nome) : 'Terapeuta Responsável'}</strong><br>Assinatura do Terapeuta</div>
     </div>
   </div>
   <div class="stamp">
-    Documento registrado em: ${dataAssinatura} &nbsp;|&nbsp; Gerado em: ${dataAtual} &nbsp;|&nbsp; Projeto Social Transformar
+    Documento registrado em: ${escHtml(dataAssinatura)} &nbsp;|&nbsp; Gerado em: ${dataAtual} &nbsp;|&nbsp; Projeto Social Transformar
   </div>
 </div>
 
@@ -1987,7 +1991,7 @@ function hideBlockedBanner(){
 function updateTherapistHeader(){
   if(!currentTherapist)return;
   const av=document.getElementById('t-avatar-header');
-  if(currentTherapist.foto){av.innerHTML='<img src="'+currentTherapist.foto+'" style="width:100%;height:100%;object-fit:cover">';}else{av.textContent=initials(currentTherapist.nome);}
+  if(currentTherapist.foto){av.innerHTML='<img src="'+escHtml(currentTherapist.foto)+'" style="width:100%;height:100%;object-fit:cover">';}else{av.textContent=initials(currentTherapist.nome);}
   document.getElementById('t-name-header').textContent=currentTherapist.nome.split(' ').slice(0,2).join(' ');
   const tc=document.getElementById('tc-terapeuta');if(tc)tc.value=currentTherapist.nome;
   const ts=document.getElementById('tc-sign-terapeuta');if(ts)ts.textContent=currentTherapist.nome+(currentTherapist.crp?' — CRP '+currentTherapist.crp:'');
@@ -2035,7 +2039,7 @@ function renderCategorias(t){
 function catsBlockHTML(t){
   const cs=normalizeCategorias(t&&t.categorias),ss=normalizeSubcategorias(t&&t.subcategorias,t&&t.categorias);
   if(!cs.length&&!ss.length)return'';
-  const chip=(x,cor,bg,bd)=>'<span style="font-size:.65rem;padding:2px 8px;border-radius:50px;background:'+bg+';border:1px solid '+bd+';color:'+cor+'">'+catEsc(x)+'</span>';
+  const chip=(x,cor,bg,bd)=>'<span style="font-size:.65rem;padding:2px 8px;border-radius:50px;background:'+escHtml(bg)+';border:1px solid '+escHtml(bd)+';color:'+escHtml(cor)+'">'+catEsc(x)+'</span>';
   return'<div style="display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px">'+cs.map(x=>chip(x,'var(--blue)','rgba(79,142,247,.08)','rgba(79,142,247,.25)')).join('')+ss.map(x=>chip(x,'var(--teal)','rgba(45,212,170,.08)','rgba(45,212,170,.2)')).join('')+'</div>';
 }
 function catCurrent(){return currentTherapist?therapists.find(x=>x.id===currentTherapist.id):null;}
@@ -2093,7 +2097,7 @@ const CORES_COMBOS=[
 ];
 function renderCorCombos(){
   const wrap=document.getElementById('cor-combos');if(!wrap)return;
-  wrap.innerHTML=CORES_COMBOS.map(c=>'<button type="button" title="'+c.nome+'" onclick="document.getElementById(\'perfil-cor\').value=\''+c.a+'\';document.getElementById(\'perfil-cor2\').value=\''+c.b+'\';updatePerfilPreview()" style="width:40px;height:26px;border-radius:7px;border:1px solid var(--border2);background:linear-gradient(135deg,'+c.a+','+c.b+');cursor:pointer;padding:0"></button>').join('');
+  wrap.innerHTML=CORES_COMBOS.map(c=>'<button type="button" title="'+escHtml(c.nome)+'" onclick="document.getElementById(\'perfil-cor\').value=\''+escJs(c.a)+'\';document.getElementById(\'perfil-cor2\').value=\''+escJs(c.b)+'\';updatePerfilPreview()" style="width:40px;height:26px;border-radius:7px;border:1px solid var(--border2);background:linear-gradient(135deg,'+escHtml(c.a)+','+escHtml(c.b)+');cursor:pointer;padding:0"></button>').join('');
 }
 function resetCorCard(){document.getElementById('perfil-cor').value='#4f8ef7';document.getElementById('perfil-cor2').value='#2dd4aa';updatePerfilPreview();}
 const ICONES_ABORDAGEM=[
@@ -2110,7 +2114,7 @@ const ICONES_ABORDAGEM=[
 function renderIconeOpcoes(){
   const wrap=document.getElementById('icone-opcoes');if(!wrap)return;
   const atual=document.getElementById('perfil-icone').value;
-  wrap.innerHTML=ICONES_ABORDAGEM.map(o=>'<button type="button" title="'+o.nome+'" onclick="document.getElementById(\'perfil-icone\').value=\''+o.e+'\';document.getElementById(\'perfil-icone-custom\').value=\'\';renderIconeOpcoes();updatePerfilPreview()" style="width:36px;height:36px;border-radius:8px;border:1px solid '+(atual===o.e?'var(--blue)':'var(--border2)')+';background:'+(atual===o.e?'rgba(91,156,246,.12)':'var(--bg3)')+';cursor:pointer;font-size:1.05rem;display:flex;align-items:center;justify-content:center">'+o.e+'</button>').join('');
+  wrap.innerHTML=ICONES_ABORDAGEM.map(o=>'<button type="button" title="'+escHtml(o.nome)+'" onclick="document.getElementById(\'perfil-icone\').value=\''+escJs(o.e)+'\';document.getElementById(\'perfil-icone-custom\').value=\'\';renderIconeOpcoes();updatePerfilPreview()" style="width:36px;height:36px;border-radius:8px;border:1px solid '+(atual===o.e?'var(--blue)':'var(--border2)')+';background:'+(atual===o.e?'rgba(91,156,246,.12)':'var(--bg3)')+';cursor:pointer;font-size:1.05rem;display:flex;align-items:center;justify-content:center">'+escHtml(o.e)+'</button>').join('');
 }
 function updatePerfilPreview(){
   const t=therapists.find(x=>currentTherapist&&x.id===currentTherapist.id)||currentTherapist;if(!t)return;
@@ -2121,14 +2125,14 @@ function updatePerfilPreview(){
   const cor2=(cor2El&&cor2El.value)||'#2dd4aa';
   const icone=iconeEl?iconeEl.value:'';
   const esp=(t.esp||t.formacao||'Terapeuta');
-  const fotoHtml=t.foto?'<img src="'+t.foto+'" style="width:100%;height:100%;object-fit:cover;display:block">'
-    :'<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-family:\'Cormorant Garamond\',serif;font-size:2.2rem;font-weight:600;color:#fff">'+initials(nome)+'</div>';
-  wrap.innerHTML='<div style="background:#111d33;border:1px solid rgba(255,255,255,.08);border-top:3px solid '+cor+';border-radius:16px;overflow:hidden">'
-    +'<div style="width:100%;aspect-ratio:4/5;background:linear-gradient(135deg,'+cor+','+cor2+')">'+fotoHtml+'</div>'
+  const fotoHtml=t.foto?'<img src="'+escHtml(t.foto)+'" style="width:100%;height:100%;object-fit:cover;display:block">'
+    :'<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-family:\'Cormorant Garamond\',serif;font-size:2.2rem;font-weight:600;color:#fff">'+escHtml(initials(nome))+'</div>';
+  wrap.innerHTML='<div style="background:#111d33;border:1px solid rgba(255,255,255,.08);border-top:3px solid '+escHtml(cor)+';border-radius:16px;overflow:hidden">'
+    +'<div style="width:100%;aspect-ratio:4/5;background:linear-gradient(135deg,'+escHtml(cor)+','+escHtml(cor2)+')">'+fotoHtml+'</div>'
     +'<div style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">'
-    +'<div style="font-family:\'Cormorant Garamond\',serif;font-size:1.15rem;font-weight:600;color:#eef2ff;line-height:1.2">'+(icone?icone+' ':'')+nome+'</div>'
-    +'<div style="font-family:\'DM Sans\',sans-serif;font-size:.68rem;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#e8c97a">'+esp+'</div>'
-    +'<button type="button" style="font-family:\'DM Sans\',sans-serif;background:linear-gradient(135deg,'+cor+','+cor2+');color:#fff;border:none;padding:9px 0;border-radius:50px;font-size:.76rem;font-weight:600;margin-top:4px;pointer-events:none">Escolher este terapeuta ›</button>'
+    +'<div style="font-family:\'Cormorant Garamond\',serif;font-size:1.15rem;font-weight:600;color:#eef2ff;line-height:1.2">'+(icone?escHtml(icone)+' ':'')+escHtml(nome)+'</div>'
+    +'<div style="font-family:\'DM Sans\',sans-serif;font-size:.68rem;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#e8c97a">'+escHtml(esp)+'</div>'
+    +'<button type="button" style="font-family:\'DM Sans\',sans-serif;background:linear-gradient(135deg,'+escHtml(cor)+','+escHtml(cor2)+');color:#fff;border:none;padding:9px 0;border-radius:50px;font-size:.76rem;font-weight:600;margin-top:4px;pointer-events:none">Escolher este terapeuta ›</button>'
     +'</div></div>';
 }
 async function handleFotoUpload(input){
@@ -2191,7 +2195,7 @@ async function alterarSenha(){
 }
 
 // ══ AVATAR ══
-function tAvatarHTML(t,sz=40,r=9){if(t&&t.foto)return'<div style="width:'+sz+'px;height:'+sz+'px;border-radius:'+r+'px;overflow:hidden;flex-shrink:0;border:2px solid var(--border2)"><img src="'+t.foto+'" style="width:100%;height:100%;object-fit:cover"></div>';return'<div style="width:'+sz+'px;height:'+sz+'px;border-radius:'+r+'px;background:var(--grad);display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:'+Math.round(sz*.3)+'px;flex-shrink:0">'+initials(t?t.nome:'?')+'</div>';}
+function tAvatarHTML(t,sz=40,r=9){if(t&&t.foto)return'<div style="width:'+sz+'px;height:'+sz+'px;border-radius:'+r+'px;overflow:hidden;flex-shrink:0;border:2px solid var(--border2)"><img src="'+escHtml(t.foto)+'" style="width:100%;height:100%;object-fit:cover"></div>';return'<div style="width:'+sz+'px;height:'+sz+'px;border-radius:'+r+'px;background:var(--grad);display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:'+escHtml(Math.round(sz*.3))+'px;flex-shrink:0">'+escHtml(initials(t?t.nome:'?'))+'</div>';}
 
 // ══ TERAPEUTAS ADMIN ══
 let tNivelFilter2='all';
@@ -2228,10 +2232,10 @@ function renderTherapistGrid(list){
   if(!list.length){grid.innerHTML='<div class="empty-state" style="grid-column:1/-1"><div class="es-icon">◎</div><p>Nenhum terapeuta encontrado.</p></div>';return;}
   grid.innerHTML=list.map(t=>{
     const qtd=patients.filter(p=>p.therapistId===t.id&&p.status!=='finalizado'&&p.status!=='inativo').length;
-    const bio=t.bio?'<div style="font-size:.76rem;color:var(--text2);line-height:1.5;padding:10px 12px;background:var(--bg2);border-radius:8px;margin-bottom:10px;border:1px solid var(--border)">'+t.bio+'</div>':'';
+    const bio=t.bio?'<div style="font-size:.76rem;color:var(--text2);line-height:1.5;padding:10px 12px;background:var(--bg2);border-radius:8px;margin-bottom:10px;border:1px solid var(--border)">'+escHtml(t.bio)+'</div>':'';
     const cats=catsBlockHTML(t);
-    const mod=t.modalidade?'<div class="cred-row"><span class="cred-label">Modalidade</span><span class="cred-val">'+t.modalidade+'</span></div>':'';
-    const exp=t.experiencia?'<div class="cred-row"><span class="cred-label">Experiência</span><span class="cred-val">'+t.experiencia+' anos</span></div>':'';
+    const mod=t.modalidade?'<div class="cred-row"><span class="cred-label">Modalidade</span><span class="cred-val">'+escHtml(t.modalidade)+'</span></div>':'';
+    const exp=t.experiencia?'<div class="cred-row"><span class="cred-label">Experiência</span><span class="cred-val">'+escHtml(t.experiencia)+' anos</span></div>':'';
     // Disponibilidade
     const wd=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
     const disp=t.disponibilidade||{};
@@ -2241,14 +2245,14 @@ function renderTherapistGrid(list){
         +'<div style="font-size:.68rem;font-weight:700;color:var(--teal);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">🗓 Disponibilidade</div>'
         +'<div style="display:flex;flex-direction:column;gap:5px">'
         +diasAtivos.map(([d,slots])=>'<div style="display:flex;align-items:center;gap:8px">'
-          +'<span style="font-size:.68rem;font-weight:700;color:var(--text2);width:28px;flex-shrink:0">'+wd[+d]+'</span>'
+          +'<span style="font-size:.68rem;font-weight:700;color:var(--text2);width:28px;flex-shrink:0">'+escHtml(wd[+d])+'</span>'
           +'<div style="display:flex;flex-wrap:wrap;gap:4px">'
-          +slots.map(s=>'<span style="font-size:.68rem;padding:2px 8px;border-radius:50px;background:rgba(79,142,247,.1);border:1px solid rgba(79,142,247,.2);color:var(--blue)">'+s.ini+'–'+s.fim+'</span>').join('')
+          +slots.map(s=>'<span style="font-size:.68rem;padding:2px 8px;border-radius:50px;background:rgba(79,142,247,.1);border:1px solid rgba(79,142,247,.2);color:var(--blue)">'+escHtml(s.ini)+'–'+escHtml(s.fim)+'</span>').join('')
           +'</div></div>').join('')
-        +(t.disp_obs?'<div style="margin-top:6px;font-size:.68rem;color:var(--text3);font-style:italic">'+t.disp_obs+'</div>':'')
+        +(t.disp_obs?'<div style="margin-top:6px;font-size:.68rem;color:var(--text3);font-style:italic">'+escHtml(t.disp_obs)+'</div>':'')
         +'</div></div>'
       :'<div style="margin:10px 0;padding:8px 12px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;font-size:.72rem;color:var(--text3)">Sem disponibilidade cadastrada</div>';
-    return'<div class="therapist-card" style="'+(t.bloqueado?'opacity:.5;filter:grayscale(.6);border:2px dashed var(--red);position:relative':'')+'">'+(t.bloqueado?'<div style="position:absolute;top:0;left:0;right:0;background:rgba(220,38,38,.1);border-radius:10px 10px 0 0;padding:5px 12px;display:flex;align-items:center;gap:6px;font-size:.72rem;font-weight:700;color:var(--red);border-bottom:1px dashed var(--red)">🔒 TERAPEUTA BLOQUEADO</div><div style="margin-top:28px">':'<div>')+'<div class="tc-header">'+tAvatarHTML(t,44,10)+'<div class="t-info"><h4>'+t.nome+'</h4><p>'+(t.esp||'Terapeuta')+(t.crp?' · CRP '+t.crp:'')+'</p></div><div style="margin-left:auto"><span class="lv lv'+t.nivel+'">Nível '+t.nivel+'</span></div></div>'+bio+'<div class="tc-credentials"><div class="cred-row"><span class="cred-label">Usuário</span><span class="cred-val">'+t.username+'</span></div><div class="cred-row"><span class="cred-label">Senha</span><span class="cred-val">••••••••</span><button class="cred-edit" onclick="editTherapist(\''+t.id+'\')">Editar</button></div><div class="cred-row"><span class="cred-label">Pacientes</span><span class="cred-val">'+qtd+' atribuído(s)</span></div>'+mod+exp+'</div>'+cats+dispSection+'<div class="tc-footer">'+(t.bloqueado?'<span class="tc-badge" style="background:#fee2e2;color:#b91c1c">🔒 Bloqueado</span>':'<span class="tc-badge">✅ Ativo</span>')+'<div style="display:flex;gap:8px;margin-left:auto"><button class="link-btn" style="color:'+(t.bloqueado?'#16a34a':'#b45309')+'" onclick="toggleBloquearTerapeuta(\''+t.id+'\')">'+(t.bloqueado?'🔓 Desbloquear':'🔒 Bloquear')+'</button><button class="link-btn" style="color:var(--red)" onclick="removeTherapist(\''+t.id+'\')">Remover</button></div></div></div></div>';
+    return'<div class="therapist-card" style="'+(t.bloqueado?'opacity:.5;filter:grayscale(.6);border:2px dashed var(--red);position:relative':'')+'">'+(t.bloqueado?'<div style="position:absolute;top:0;left:0;right:0;background:rgba(220,38,38,.1);border-radius:10px 10px 0 0;padding:5px 12px;display:flex;align-items:center;gap:6px;font-size:.72rem;font-weight:700;color:var(--red);border-bottom:1px dashed var(--red)">🔒 TERAPEUTA BLOQUEADO</div><div style="margin-top:28px">':'<div>')+'<div class="tc-header">'+tAvatarHTML(t,44,10)+'<div class="t-info"><h4>'+escHtml(t.nome)+'</h4><p>'+(escHtml(t.esp)||'Terapeuta')+(t.crp?' · CRP '+escHtml(t.crp):'')+'</p></div><div style="margin-left:auto"><span class="lv lv'+escHtml(t.nivel)+'">Nível '+escHtml(t.nivel)+'</span></div></div>'+bio+'<div class="tc-credentials"><div class="cred-row"><span class="cred-label">Usuário</span><span class="cred-val">'+escHtml(t.username)+'</span></div><div class="cred-row"><span class="cred-label">Senha</span><span class="cred-val">••••••••</span><button class="cred-edit" onclick="editTherapist(\''+escJs(t.id)+'\')">Editar</button></div><div class="cred-row"><span class="cred-label">Pacientes</span><span class="cred-val">'+qtd+' atribuído(s)</span></div>'+mod+exp+'</div>'+cats+dispSection+'<div class="tc-footer">'+(t.bloqueado?'<span class="tc-badge" style="background:#fee2e2;color:#b91c1c">🔒 Bloqueado</span>':'<span class="tc-badge">✅ Ativo</span>')+'<div style="display:flex;gap:8px;margin-left:auto"><button class="link-btn" style="color:'+(t.bloqueado?'#16a34a':'#b45309')+'" onclick="toggleBloquearTerapeuta(\''+escJs(t.id)+'\')">'+(t.bloqueado?'🔓 Desbloquear':'🔒 Bloquear')+'</button><button class="link-btn" style="color:var(--red)" onclick="removeTherapist(\''+escJs(t.id)+'\')">Remover</button></div></div></div></div>';
   }).join('');
 }
 function renderTherapistAdmin(){populateSubFilter();clearTherapistFilters();}
@@ -2259,12 +2263,12 @@ function renderEquipe(){
   if(!therapists.length){c.innerHTML='<div class="empty-state"><div class="es-icon">◎</div><p>Nenhum terapeuta cadastrado.</p></div>';return;}
   c.innerHTML=therapists.map(t=>{
     const qtd=patients.filter(p=>p.therapistId===t.id).length;
-    const bio=t.bio?'<div style="font-size:.78rem;color:var(--text2);line-height:1.6;margin-bottom:10px;border-left:2px solid var(--blue);padding-left:8px">'+t.bio+'</div>':'';
-    const info=(t.modalidade||t.experiencia)?'<div style="display:flex;gap:12px;margin-bottom:10px;flex-wrap:wrap">'+(t.modalidade?'<span style="font-size:.72rem;color:var(--teal);background:rgba(45,212,170,.08);padding:2px 9px;border-radius:50px;border:1px solid rgba(45,212,170,.2)">'+t.modalidade+'</span>':'')+(t.experiencia?'<span style="font-size:.72rem;color:var(--text3);background:var(--bg3);padding:2px 9px;border-radius:50px;border:1px solid var(--border)">'+t.experiencia+' anos exp.</span>':'')+'</div>':'';
+    const bio=t.bio?'<div style="font-size:.78rem;color:var(--text2);line-height:1.6;margin-bottom:10px;border-left:2px solid var(--blue);padding-left:8px">'+escHtml(t.bio)+'</div>':'';
+    const info=(t.modalidade||t.experiencia)?'<div style="display:flex;gap:12px;margin-bottom:10px;flex-wrap:wrap">'+(t.modalidade?'<span style="font-size:.72rem;color:var(--teal);background:rgba(45,212,170,.08);padding:2px 9px;border-radius:50px;border:1px solid rgba(45,212,170,.2)">'+escHtml(t.modalidade)+'</span>':'')+(t.experiencia?'<span style="font-size:.72rem;color:var(--text3);background:var(--bg3);padding:2px 9px;border-radius:50px;border:1px solid var(--border)">'+escHtml(t.experiencia)+' anos exp.</span>':'')+'</div>':'';
     return'<div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);transition:border-color .2s" onmouseover="this.style.borderColor=\'var(--border2)\'" onmouseout="this.style.borderColor=\'var(--border)\'">'
     +'<div style="background:linear-gradient(135deg,#1e3a5f,#1a4a3a);border-radius:var(--r) var(--r) 0 0;padding:18px 18px 14px;display:flex;align-items:center;gap:12px"><div style="border:3px solid rgba(255,255,255,.15);border-radius:12px;overflow:hidden;flex-shrink:0">'+tAvatarHTML(t,52,9)+'</div>'
-    +'<div style="flex:1;min-width:0"><div style="font-size:.92rem;font-weight:700;color:#fff;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+t.nome+'</div><div style="font-size:.71rem;color:rgba(255,255,255,.6)">'+(t.esp||'Terapeuta')+(t.crp?' · CRP '+t.crp:'')+'</div></div>'
-    +'<span class="lv lv'+t.nivel+'" style="flex-shrink:0">Nível '+t.nivel+'</span></div>'
+    +'<div style="flex:1;min-width:0"><div style="font-size:.92rem;font-weight:700;color:#fff;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+escHtml(t.nome)+'</div><div style="font-size:.71rem;color:rgba(255,255,255,.6)">'+(escHtml(t.esp)||'Terapeuta')+(t.crp?' · CRP '+escHtml(t.crp):'')+'</div></div>'
+    +'<span class="lv lv'+escHtml(t.nivel)+'" style="flex-shrink:0">Nível '+escHtml(t.nivel)+'</span></div>'
     +'<div style="padding:14px 18px 16px">'+info+bio+catsBlockHTML(t)
     +'<div style="display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid var(--border)"><span style="font-size:.72rem;color:var(--text3)">'+qtd+' paciente(s)</span><span style="font-size:.68rem;font-weight:600;padding:2px 10px;border-radius:50px;background:rgba(45,212,170,.1);color:var(--teal);border:1px solid rgba(45,212,170,.2)">Ativo</span></div></div></div>';
   }).join('');
@@ -2326,22 +2330,22 @@ function renderAssignList(type,q){
     const ativosDoT=type==='therapist'?patients.filter(p=>p.therapistId===x.id&&p.status!=='finalizado'&&p.status!=='inativo').length:0;const sub=type==='patient'?(x.therapistId?(therapists.find(t=>t.id===x.therapistId)?.nome||'Atribuído'):'Sem terapeuta'):(x.esp||'Terapeuta');
     const bloqueado=type==='therapist'&&!!x.bloqueado;
     const badge=atribuido?'<span style="font-size:.6rem;background:rgba(90,106,138,.15);color:var(--text3);border-radius:50px;padding:1px 7px;border:1px solid var(--border2)">Atribuído</span>'      :bloqueado?'<span style="font-size:.6rem;background:rgba(220,38,38,.12);color:var(--red);border-radius:50px;padding:1px 7px;border:1px solid rgba(220,38,38,.25)">🔒 Bloqueado</span>':'';
-    const safeNome=x.nome.replace(/'/g,"\\'");
+    const safeNome=x.nome;
     if(atribuido||bloqueado){
       // escurecido e sem clique
       return'<div style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid var(--border);font-size:.82rem;opacity:.42;cursor:not-allowed;user-select:none;'+(bloqueado?'background:rgba(220,38,38,.04)':'')+'">'
-        +'<div><div style="color:var(--text);font-weight:500">'+tipoPill+x.nome+'</div>'
-        +'<div style="font-size:.68rem;color:var(--text3);margin-top:1px">'+sub+'</div></div>'+badge+'</div>';
+        +'<div><div style="color:var(--text);font-weight:500">'+tipoPill+escHtml(x.nome)+'</div>'
+        +'<div style="font-size:.68rem;color:var(--text3);margin-top:1px">'+escHtml(sub)+'</div></div>'+badge+'</div>';
     }
-    return'<div onclick="selectAssignItem(\''+type+'\',\''+x.id+'\',\''+safeNome+'\')" style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--border);font-size:.82rem;transition:background .15s" onmouseover="this.style.background=\'var(--bg4)\'" onmouseout="this.style.background=\'none\'"><div><div style="color:var(--text);font-weight:500">'+tipoPill+x.nome+'</div><div style="font-size:.68rem;color:var(--text3);margin-top:1px">'+sub+'</div></div>'+badge+'</div>';
+    return'<div onclick="selectAssignItem(\''+escJs(type)+'\',\''+escJs(x.id)+'\',\''+escJs(safeNome)+'\')" style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--border);font-size:.82rem;transition:background .15s" onmouseover="this.style.background=\'var(--bg4)\'" onmouseout="this.style.background=\'none\'"><div><div style="color:var(--text);font-weight:500">'+tipoPill+escHtml(x.nome)+'</div><div style="font-size:.68rem;color:var(--text3);margin-top:1px">'+escHtml(sub)+'</div></div>'+badge+'</div>';
   }).join('');
-  if(filtered.length>20)list.innerHTML+='<div style="padding:8px 12px;text-align:center;font-size:.7rem;color:var(--text3)">+'+(filtered.length-20)+' resultados — refine a busca</div>';
+  if(filtered.length>20)list.innerHTML+='<div style="padding:8px 12px;text-align:center;font-size:.7rem;color:var(--text3)">+'+(escHtml(filtered.length-20))+' resultados — refine a busca</div>';
 }
 function selectAssignItem(type,id,nome){
   document.getElementById('assign-'+type+'-id').value=id;
   const sel=document.getElementById('assign-'+type+'-selected');
   sel.style.display='flex';sel.style.alignItems='center';sel.style.justifyContent='space-between';
-  sel.innerHTML='<span>✓ <strong>'+nome+'</strong> selecionado(a)</span><button onclick="clearAssignItem(\''+type+'\')" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:14px">×</button>';
+  sel.innerHTML='<span>✓ <strong>'+escHtml(nome)+'</strong> selecionado(a)</span><button onclick="clearAssignItem(\''+escJs(type)+'\')" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:14px">×</button>';
   document.getElementById('assign-'+type+'-list').innerHTML='';document.getElementById('assign-'+type+'-search').value='';
 }
 function clearAssignItem(type){document.getElementById('assign-'+type+'-id').value='';document.getElementById('assign-'+type+'-selected').style.display='none';renderAssignList(type,'');}
@@ -2462,14 +2466,14 @@ function renderDashboardPending(){
   list.innerHTML=res.map(p=>{
     const semT=!p.therapistId;
     const t=therapists.find(x=>x.id===p.therapistId);
-    return `<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--bg3);border:1px solid var(--border2);border-radius:10px;gap:10px;cursor:pointer" onclick="openFicha('${p.id}')">
+    return `<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--bg3);border:1px solid var(--border2);border-radius:10px;gap:10px;cursor:pointer" onclick="openFicha('${escJs(p.id)}')">
       <div style="min-width:0">
-        <div style="font-size:.84rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${p.nome}</div>
-        <div style="font-size:.72rem;color:var(--text3);margin-top:2px">${p.tipo} · ${t?t.nome:'<span style="color:var(--red)">Sem terapeuta</span>'}</div>
+        <div style="font-size:.84rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(p.nome)}</div>
+        <div style="font-size:.72rem;color:var(--text3);margin-top:2px">${escHtml(p.tipo)} · ${t?escHtml(t.nome):'<span style="color:var(--red)">Sem terapeuta</span>'}</div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
-        <span style="font-size:.7rem;color:${sc[p.status]||'var(--text3)'};font-weight:600">${sl[p.status]||''} ${p.status}</span>
-        ${semT?`<button class="btn-primary" style="font-size:.7rem;padding:4px 10px;white-space:nowrap" onclick="event.stopPropagation();openAssign('${p.id}')">Atribuir</button>`:''}
+        <span style="font-size:.7rem;color:${escHtml(sc[p.status])||'var(--text3)'};font-weight:600">${escHtml(sl[p.status])||''} ${escHtml(p.status)}</span>
+        ${semT?`<button class="btn-primary" style="font-size:.7rem;padding:4px 10px;white-space:nowrap" onclick="event.stopPropagation();openAssign('${escJs(p.id)}')">Atribuir</button>`:''}
       </div>
     </div>`;
   }).join('');
@@ -2508,7 +2512,7 @@ function _mapaRegistros(){
   if(tp===''||tp==='Casal'){
     (currentCasais||[]).forEach(c=>{const s=_MAPA_SM[c.status]||c.status||'espera';if(st&&s!==st)return;
       const nomes=[c.p1_nome,c.p2_nome].filter(Boolean);
-      out.push(Object.assign(_mapaLocal(c.estado,c.cidade),{id:c.id,nome:nomes.join(' & ')||'—',nomes,cpf:'',sessoes:c.sessoes||0,status:s,tipo:'Casal'}));});
+      out.push(Object.assign(_mapaLocal(c.estado,c.cidade),{id:c.id,nome:nomes.join(' & ')||'—',nomes,cpf:'',sessoes:parseInt(c.sessoes,10)||0,status:s,tipo:'Casal'}));});
   }
   return out;
 }
@@ -2532,34 +2536,34 @@ function renderMapaPacientes(){
   const pct=n=>ag.total?Math.round(n*100/ag.total)+'%':'0%';
   const cor=n=>n?'rgba(45,212,170,'+(0.25+0.75*Math.pow(n/max,0.65)).toFixed(2)+')':'var(--bg3)';
   const ordem=Object.keys(BR_MAP.uf).sort((a,b)=>(a===_mapaUF)-(b===_mapaUF));   // selecionado por último (fica por cima)
-  let svg='<svg viewBox="0 0 '+BR_MAP.w+' '+BR_MAP.h+'" role="img" aria-label="Mapa do Brasil com a quantidade de atendimentos por estado" style="width:100%;height:auto;max-height:520px;display:block">';
+  let svg='<svg viewBox="0 0 '+escHtml(BR_MAP.w)+' '+escHtml(BR_MAP.h)+'" role="img" aria-label="Mapa do Brasil com a quantidade de atendimentos por estado" style="width:100%;height:auto;max-height:520px;display:block">';
   ordem.forEach(uf=>{
     const n=(ag.por[uf]||{}).n||0,sel=uf===_mapaUF;
-    svg+='<path d="'+BR_MAP.uf[uf].d+'" fill="'+cor(n)+'" stroke="'+(sel?'var(--blue)':'var(--text3)')+'" stroke-width="'+(sel?2.2:.6)+'" stroke-linejoin="round" style="cursor:pointer" onclick="selecionarUFMapa(\''+uf+'\')"><title>'+UF_NOMES[uf]+': '+n+' atendimento'+(n===1?'':'s')+'</title></path>';
+    svg+='<path d="'+escHtml(BR_MAP.uf[uf].d)+'" fill="'+escHtml(cor(n))+'" stroke="'+(sel?'var(--blue)':'var(--text3)')+'" stroke-width="'+(sel?2.2:.6)+'" stroke-linejoin="round" style="cursor:pointer" onclick="selecionarUFMapa(\''+escJs(uf)+'\')"><title>'+escHtml(UF_NOMES[uf])+': '+n+' atendimento'+(n===1?'':'s')+'</title></path>';
   });
   ufs.forEach(uf=>{
     const v=BR_MAP.uf[uf],n=ag.por[uf].n,tc=n/max>0.6?'#04221b':'var(--text)';
-    svg+='<text x="'+v.cx+'" y="'+(v.cy-1)+'" text-anchor="middle" font-size="10" font-weight="700" fill="'+tc+'" pointer-events="none">'+uf+'<tspan x="'+v.cx+'" dy="10" font-weight="400">'+n+'</tspan></text>';
+    svg+='<text x="'+escHtml(v.cx)+'" y="'+(escHtml(v.cy-1))+'" text-anchor="middle" font-size="10" font-weight="700" fill="'+tc+'" pointer-events="none">'+escHtml(uf)+'<tspan x="'+escHtml(v.cx)+'" dy="10" font-weight="400">'+n+'</tspan></text>';
   });
   svg+='</svg>';
   const legenda='<div style="display:flex;align-items:center;gap:8px;font-size:.68rem;color:var(--text3);margin-top:8px"><span>0</span><span style="flex:1;max-width:160px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--bg3),rgba(45,212,170,.25),rgba(45,212,170,1))"></span><span>'+max+'</span><span style="margin-left:6px">atendimentos por estado</span></div>';
-  const card=(rot,val)=>'<div class="metric-card" style="flex:1;min-width:110px;padding:12px"><div class="metric-label">'+rot+'</div><div class="metric-value" style="font-size:1.5rem">'+val+'</div></div>';
+  const card=(rot,val)=>'<div class="metric-card" style="flex:1;min-width:110px;padding:12px"><div class="metric-label">'+escHtml(rot)+'</div><div class="metric-value" style="font-size:1.5rem">'+escHtml(val)+'</div></div>';
   let resumo='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+card('Atendimentos',ag.total)+card('Estados atendidos',ufs.length)+card('Sem localização',ag.sem)+'</div>';
   let rank='';
   ufs.forEach(uf=>{
     const n=ag.por[uf].n,sel=uf===_mapaUF;
-    rank+='<div onclick="selecionarUFMapa(\''+uf+'\')" style="padding:6px 10px;border-radius:8px;cursor:pointer;background:'+(sel?'var(--bg4)':'transparent')+'"><div style="display:flex;justify-content:space-between;gap:10px;font-size:.8rem"><span>'+UF_NOMES[uf]+' <span style="color:var(--text3)">('+uf+')</span></span><strong>'+n+' · '+pct(n)+'</strong></div><div style="height:5px;border-radius:3px;background:var(--bg3);margin-top:4px"><div style="height:100%;width:'+Math.round(n*100/max)+'%;border-radius:3px;background:var(--teal)"></div></div></div>';
+    rank+='<div onclick="selecionarUFMapa(\''+escJs(uf)+'\')" style="padding:6px 10px;border-radius:8px;cursor:pointer;background:'+(sel?'var(--bg4)':'transparent')+'"><div style="display:flex;justify-content:space-between;gap:10px;font-size:.8rem"><span>'+escHtml(UF_NOMES[uf])+' <span style="color:var(--text3)">('+escHtml(uf)+')</span></span><strong>'+n+' · '+escHtml(pct(n))+'</strong></div><div style="height:5px;border-radius:3px;background:var(--bg3);margin-top:4px"><div style="height:100%;width:'+escHtml(Math.round(n*100/max))+'%;border-radius:3px;background:var(--teal)"></div></div></div>';
   });
-  if(ag.sem)rank+='<div style="padding:6px 10px;font-size:.78rem;color:var(--text3);display:flex;justify-content:space-between"><span>Sem localização informada</span><strong>'+ag.sem+'</strong></div>';
+  if(ag.sem)rank+='<div style="padding:6px 10px;font-size:.78rem;color:var(--text3);display:flex;justify-content:space-between"><span>Sem localização informada</span><strong>'+escHtml(ag.sem)+'</strong></div>';
   if(!ufs.length&&!ag.sem)rank='<div style="padding:10px;font-size:.8rem;color:var(--text3)">Nenhum atendimento para os filtros escolhidos.</div>';
   let det='<div style="margin-top:12px;padding:10px 12px;border:1px dashed var(--border2);border-radius:10px;font-size:.78rem;color:var(--text3)">Clique em um estado no mapa ou na lista para ver as cidades.</div>';
   if(_mapaUF&&ag.por[_mapaUF]){
     const cs=Object.entries(ag.por[_mapaUF].cid).map(([k,c])=>Object.assign({k},c)).sort((a,b)=>b.n-a.n||a.nome.localeCompare(b.nome,'pt-BR'));
-    det='<div style="margin-top:12px;padding:10px 12px;border:1px solid var(--border2);border-radius:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:2px"><span style="font-size:.82rem;font-weight:700">Cidades — '+UF_NOMES[_mapaUF]+'</span><button type="button" title="Baixar a planilha de todos os pacientes deste estado" onclick="exportMapaXLSX({uf:_mapaUF})" style="background:none;border:1px solid var(--border2);color:var(--blue);border-radius:50px;padding:2px 10px;font-size:.7rem;cursor:pointer">⬇ Excel do estado</button></div><div style="font-size:.68rem;color:var(--text3);margin-bottom:6px">Clique na cidade para ver os pacientes · ⬇ Excel baixa a planilha só dela</div><div style="max-height:340px;overflow-y:auto">'
+    det='<div style="margin-top:12px;padding:10px 12px;border:1px solid var(--border2);border-radius:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:2px"><span style="font-size:.82rem;font-weight:700">Cidades — '+escHtml(UF_NOMES[_mapaUF])+'</span><button type="button" title="Baixar a planilha de todos os pacientes deste estado" onclick="exportMapaXLSX({uf:_mapaUF})" style="background:none;border:1px solid var(--border2);color:var(--blue);border-radius:50px;padding:2px 10px;font-size:.7rem;cursor:pointer">⬇ Excel do estado</button></div><div style="font-size:.68rem;color:var(--text3);margin-bottom:6px">Clique na cidade para ver os pacientes · ⬇ Excel baixa a planilha só dela</div><div style="max-height:340px;overflow-y:auto">'
       +cs.map(c=>{
         const aberta=_mapaCidAberta.has(_mapaUF+'|'+c.k);
-        let h='<div><div data-k="'+_mapaEsc(c.k)+'" onclick="alternarCidadeMapa(this.dataset.k)" style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;padding:6px 2px;cursor:pointer;border-bottom:1px solid var(--border)"><span>'+(aberta?'▾':'▸')+' '+_mapaEsc(c.nome)+'</span><span style="display:flex;align-items:center;gap:10px"><button type="button" title="Baixar a planilha só desta cidade" onclick="event.stopPropagation();exportMapaXLSX({uf:_mapaUF,k:this.closest(\'[data-k]\').dataset.k})" style="background:none;border:1px solid var(--border2);color:var(--blue);border-radius:50px;padding:1px 9px;font-size:.68rem;cursor:pointer">⬇ Excel</button><strong>'+c.n+'</strong></span></div>';
-        if(aberta)h+='<div style="padding:4px 0 8px 14px">'+c.pessoas.slice().sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')).map(p=>'<div style="display:flex;justify-content:space-between;gap:8px;font-size:.76rem;padding:3px 0"><a href="#" data-id="'+_mapaEsc(p.id)+'" onclick="event.preventDefault();openFicha(this.dataset.id)" style="color:var(--blue);text-decoration:none">'+_mapaEsc(p.nome)+(p.tipo==='Casal'?' <span style="color:var(--text3)">(casal)</span>':p.tipo==='Infantil'?' <span style="color:var(--text3)">(infantil)</span>':'')+'</a><span style="color:var(--text3);white-space:nowrap">'+p.sessoes+' sess. · '+_mapaEsc(p.status)+'</span></div>').join('')+'</div>';
+        let h='<div><div data-k="'+_mapaEsc(c.k)+'" onclick="alternarCidadeMapa(this.dataset.k)" style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;padding:6px 2px;cursor:pointer;border-bottom:1px solid var(--border)"><span>'+(aberta?'▾':'▸')+' '+_mapaEsc(c.nome)+'</span><span style="display:flex;align-items:center;gap:10px"><button type="button" title="Baixar a planilha só desta cidade" onclick="event.stopPropagation();exportMapaXLSX({uf:_mapaUF,k:this.closest(\'[data-k]\').dataset.k})" style="background:none;border:1px solid var(--border2);color:var(--blue);border-radius:50px;padding:1px 9px;font-size:.68rem;cursor:pointer">⬇ Excel</button><strong>'+escHtml(c.n)+'</strong></span></div>';
+        if(aberta)h+='<div style="padding:4px 0 8px 14px">'+c.pessoas.slice().sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')).map(p=>'<div style="display:flex;justify-content:space-between;gap:8px;font-size:.76rem;padding:3px 0"><a href="#" data-id="'+_mapaEsc(p.id)+'" onclick="event.preventDefault();openFicha(this.dataset.id)" style="color:var(--blue);text-decoration:none">'+_mapaEsc(p.nome)+(p.tipo==='Casal'?' <span style="color:var(--text3)">(casal)</span>':p.tipo==='Infantil'?' <span style="color:var(--text3)">(infantil)</span>':'')+'</a><span style="color:var(--text3);white-space:nowrap">'+escHtml(p.sessoes)+' sess. · '+_mapaEsc(p.status)+'</span></div>').join('')+'</div>';
         return h+'</div>';
       }).join('')+'</div></div>';
   }
@@ -2675,8 +2679,8 @@ function renderAlertaRisco(){
   const l=_riscoLista();
   if(!l.length){box.innerHTML='';return;}
   const crit=l.filter(x=>x.nivel==='critico').length,cor=crit?'#f56565':'#f0b429';
-  box.innerHTML='<div style="margin-bottom:16px;border:1px solid '+cor+';background:'+(crit?'rgba(245,101,101,.09)':'rgba(240,180,41,.09)')+';border-radius:12px;padding:14px 16px"><div style="font-weight:700;font-size:.9rem;color:'+cor+';margin-bottom:6px">'+(crit?'🚨 ':'⚠️ ')+l.length+' paciente'+(l.length===1?'':'s')+' com sinais de risco'+(crit?' — '+crit+' de risco de vida':'')+'</div>'
-    +l.map(x=>'<div style="padding:10px 0;border-top:1px solid var(--border)"><div style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between"><div style="font-size:.84rem"><strong>'+_mapaEsc(x.nome)+'</strong> <span style="color:var(--text3)">· '+_mapaEsc(x.tipo)+'</span> <span style="font-size:.66rem;font-weight:700;padding:2px 8px;border-radius:50px;'+(x.nivel==='critico'?'background:rgba(245,101,101,.2);color:#f56565':'background:rgba(240,180,41,.2);color:#f0b429')+'">'+(x.nivel==='critico'?'RISCO DE VIDA':'TEMA SENSÍVEL')+'</span></div><div style="display:flex;gap:6px"><button type="button" class="btn-secondary" style="font-size:.72rem;padding:4px 12px" data-id="'+_mapaEsc(x.id)+'" data-t="'+x.tabela+'" onclick="abrirFichaAlerta(this.dataset.id,this.dataset.t)">Abrir ficha</button><button type="button" class="btn-secondary" style="font-size:.72rem;padding:4px 12px" data-id="'+_mapaEsc(x.id)+'" data-t="'+x.tabela+'" onclick="marcarAlertaVisto(this.dataset.id,this.dataset.t)">Marcar como visto</button></div></div><div style="font-size:.74rem;color:var(--text3);margin-top:4px">Termos: '+_mapaEsc(x.termos.join(', '))+(x.trecho?' · “'+_mapaEsc(x.trecho)+'”':'')+'</div></div>').join('')
+  box.innerHTML='<div style="margin-bottom:16px;border:1px solid '+escHtml(cor)+';background:'+(crit?'rgba(245,101,101,.09)':'rgba(240,180,41,.09)')+';border-radius:12px;padding:14px 16px"><div style="font-weight:700;font-size:.9rem;color:'+escHtml(cor)+';margin-bottom:6px">'+(crit?'🚨 ':'⚠️ ')+l.length+' paciente'+(l.length===1?'':'s')+' com sinais de risco'+(crit?' — '+escHtml(crit)+' de risco de vida':'')+'</div>'
+    +l.map(x=>'<div style="padding:10px 0;border-top:1px solid var(--border)"><div style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between"><div style="font-size:.84rem"><strong>'+_mapaEsc(x.nome)+'</strong> <span style="color:var(--text3)">· '+_mapaEsc(x.tipo)+'</span> <span style="font-size:.66rem;font-weight:700;padding:2px 8px;border-radius:50px;'+(x.nivel==='critico'?'background:rgba(245,101,101,.2);color:#f56565':'background:rgba(240,180,41,.2);color:#f0b429')+'">'+(x.nivel==='critico'?'RISCO DE VIDA':'TEMA SENSÍVEL')+'</span></div><div style="display:flex;gap:6px"><button type="button" class="btn-secondary" style="font-size:.72rem;padding:4px 12px" data-id="'+_mapaEsc(x.id)+'" data-t="'+escHtml(x.tabela)+'" onclick="abrirFichaAlerta(this.dataset.id,this.dataset.t)">Abrir ficha</button><button type="button" class="btn-secondary" style="font-size:.72rem;padding:4px 12px" data-id="'+_mapaEsc(x.id)+'" data-t="'+escHtml(x.tabela)+'" onclick="marcarAlertaVisto(this.dataset.id,this.dataset.t)">Marcar como visto</button></div></div><div style="font-size:.74rem;color:var(--text3);margin-top:4px">Termos: '+_mapaEsc(x.termos.join(', '))+(x.trecho?' · “'+_mapaEsc(x.trecho)+'”':'')+'</div></div>').join('')
     +'<div style="font-size:.68rem;color:var(--text3);margin-top:6px">Detecção automática por palavras-chave: pode haver falsos alarmes (ex.: frases negadas) e nem todo risco é detectado. Confira sempre a ficha.</div></div>';
 }
 function abrirFichaAlerta(id,t){if(t==='fichas_casal')openFichaCasal(id);else openFicha(id);}
@@ -2705,7 +2709,7 @@ function renderEntradas(){
   const corpo=document.getElementById('entradas-corpo'),sel=document.getElementById('entradas-periodo');if(!corpo||!sel)return;
   const regs=_entRegistros(),datados=regs.filter(r=>r.data),hoje=new Date();
   const anos=[...new Set(datados.map(r=>r.data.getFullYear()))].sort((a,b)=>b-a),atual=sel.value;
-  sel.innerHTML='<option value="12">Últimos 12 meses</option>'+anos.map(a=>'<option value="'+a+'">Ano de '+a+'</option>').join('');
+  sel.innerHTML='<option value="12">Últimos 12 meses</option>'+anos.map(a=>'<option value="'+escHtml(a)+'">Ano de '+escHtml(a)+'</option>').join('');
   sel.value=atual==='12'||anos.includes(+atual)?atual:'12';
   if(!datados.length){corpo.innerHTML='<div class="empty-state"><p>Nenhuma ficha com data de entrada. O gráfico aparece quando a primeira ficha chegar.</p></div>';return;}
   let ini,qtd;
@@ -2721,20 +2725,20 @@ function renderEntradas(){
   const nomeMes=d=>MONTHS[d.getMonth()].toLowerCase(),agora=ate(hoje),antes=ate(ant),dif=agora-antes;
   const tipos=[['adulto','Adulto'],['infantil','Infantil'],['casal','Casal']];
   const plural=n=>n+(n===1?' entrada':' entradas');
-  let h='<div class="ent-resumo"><div><strong>'+total+'</strong>'+(total===1?'entrada':'entradas')+' no período</div><div><strong>'+agora+'</strong>em '+nomeMes(hoje)+', até o dia '+dia+'</div><div><strong>'+(dif>0?'+':'')+dif+'</strong>em relação a '+nomeMes(ant)+' até o dia '+dia+' ('+antes+')</div></div>';
-  h+='<div class="ent-legenda">'+tipos.map(([k,n])=>'<span><i style="background:var(--c-'+k+')"></i>'+n+'</span>').join('')+'</div>';
-  h+='<div class="ent-plot">'+[0,.5,1].map(f=>'<div class="ent-linha" style="bottom:calc((100% - 20px) * '+f+')"><span>'+topo*f+'</span></div>').join('');
+  let h='<div class="ent-resumo"><div><strong>'+total+'</strong>'+(total===1?'entrada':'entradas')+' no período</div><div><strong>'+agora+'</strong>em '+escHtml(nomeMes(hoje))+', até o dia '+dia+'</div><div><strong>'+(dif>0?'+':'')+dif+'</strong>em relação a '+escHtml(nomeMes(ant))+' até o dia '+dia+' ('+antes+')</div></div>';
+  h+='<div class="ent-legenda">'+tipos.map(([k,n])=>'<span><i style="background:var(--c-'+escHtml(k)+')"></i>'+n+'</span>').join('')+'</div>';
+  h+='<div class="ent-plot">'+[0,.5,1].map(f=>'<div class="ent-linha" style="bottom:calc((100% - 20px) * '+escHtml(f)+')"><span>'+escHtml(topo*f)+'</span></div>').join('');
   h+=_entMeses.map((m,i)=>{
     const alt=m.total/topo*100,ab=MONTHS[m.mes].slice(0,3).toLowerCase();
-    return'<button type="button" class="ent-col" onclick="mostrarEntrada('+i+')" onmouseenter="mostrarEntrada('+i+')" onfocus="mostrarEntrada('+i+')" aria-label="'+MONTHS[m.mes]+' de '+m.ano+': '+plural(m.total)+'">'
-      +(m.total?'<span class="ent-pilha" style="height:'+alt+'%;animation-delay:'+(i*35)+'ms">'+tipos.map(([k])=>m[k]?'<b style="flex:'+m[k]+';background:var(--c-'+k+')"></b>':'').join('')+'</span>':'')
-      +'<span class="ent-total" style="bottom:'+alt+'%">'+m.total+'</span><span class="ent-mes">'+ab+(i===0||m.mes===0?'<br>'+m.ano:'')+'</span></button>';
+    return'<button type="button" class="ent-col" onclick="mostrarEntrada('+i+')" onmouseenter="mostrarEntrada('+i+')" onfocus="mostrarEntrada('+i+')" aria-label="'+escHtml(MONTHS[m.mes])+' de '+escHtml(m.ano)+': '+escHtml(plural(m.total))+'">'
+      +(m.total?'<span class="ent-pilha" style="height:'+escHtml(alt)+'%;animation-delay:'+(escHtml(i*35))+'ms">'+tipos.map(([k])=>m[k]?'<b style="flex:'+escHtml(m[k])+';background:var(--c-'+escHtml(k)+')"></b>':'').join('')+'</span>':'')
+      +'<span class="ent-total" style="bottom:'+escHtml(alt)+'%">'+escHtml(m.total)+'</span><span class="ent-mes">'+escHtml(ab)+(i===0||m.mes===0?'<br>'+escHtml(m.ano):'')+'</span></button>';
   }).join('')+'</div>';
   h+='<div class="ent-detalhe" id="entradas-detalhe" aria-live="polite"></div>';
   const semData=regs.length-datados.length;
-  h+='<div class="ent-nota">Conta a data de criação de cada ficha. Cada casal vale 1 entrada.'+(semData?' Fichas sem data, fora do gráfico: '+semData+'.':'')+'</div>';
+  h+='<div class="ent-nota">Conta a data de criação de cada ficha. Cada casal vale 1 entrada.'+(semData?' Fichas sem data, fora do gráfico: '+escHtml(semData)+'.':'')+'</div>';
   if(patients.length>=1000||currentCasais.length>=1000)h+='<div class="ent-nota" style="color:var(--yellow)">O painel carrega no máximo 1.000 fichas de cada tipo. Os meses mais antigos podem estar incompletos.</div>';
-  h+='<details class="ent-tabela"'+(corpo.querySelector('details[open]')?' open':'')+'><summary>Ver como tabela</summary><div><table><thead><tr><th>Mês</th><th>Adulto</th><th>Infantil</th><th>Casal</th><th>Total</th></tr></thead><tbody>'+_entMeses.map(m=>'<tr><td>'+MONTHS[m.mes]+' '+m.ano+'</td><td>'+m.adulto+'</td><td>'+m.infantil+'</td><td>'+m.casal+'</td><td><strong>'+m.total+'</strong></td></tr>').join('')+'</tbody></table></div></details>';
+  h+='<details class="ent-tabela"'+(corpo.querySelector('details[open]')?' open':'')+'><summary>Ver como tabela</summary><div><table><thead><tr><th>Mês</th><th>Adulto</th><th>Infantil</th><th>Casal</th><th>Total</th></tr></thead><tbody>'+_entMeses.map(m=>'<tr><td>'+escHtml(MONTHS[m.mes])+' '+escHtml(m.ano)+'</td><td>'+escHtml(m.adulto)+'</td><td>'+escHtml(m.infantil)+'</td><td>'+escHtml(m.casal)+'</td><td><strong>'+escHtml(m.total)+'</strong></td></tr>').join('')+'</tbody></table></div></details>';
   corpo.innerHTML=h;
   const i=_entMeses.findIndex(m=>m.ano+'-'+m.mes===_entSel);
   mostrarEntrada(i>=0?i:_entMeses.length-1);
@@ -2742,7 +2746,7 @@ function renderEntradas(){
 function mostrarEntrada(i){
   const m=_entMeses[i],box=document.getElementById('entradas-detalhe');if(!m||!box)return;
   _entSel=m.ano+'-'+m.mes;
-  box.innerHTML='<strong>'+MONTHS[m.mes]+' de '+m.ano+':</strong> '+m.total+(m.total===1?' entrada':' entradas')+' (adulto '+m.adulto+', infantil '+m.infantil+', casal '+m.casal+')';
+  box.innerHTML='<strong>'+escHtml(MONTHS[m.mes])+' de '+escHtml(m.ano)+':</strong> '+escHtml(m.total)+(m.total===1?' entrada':' entradas')+' (adulto '+escHtml(m.adulto)+', infantil '+escHtml(m.infantil)+', casal '+escHtml(m.casal)+')';
   document.querySelectorAll('#entradas-corpo .ent-col').forEach((c,j)=>c.setAttribute('aria-pressed',j===i));
 }
 function updateMetrics(){
@@ -2841,11 +2845,11 @@ function renderAdminTable(list,q){
   const bc={espera:'ay',andamento:'ab',pausado:'ar',finalizado:'ag',inativo:'ai'};
   tb.innerHTML=list.map(p=>{
     const t=therapists.find(x=>x.id===p.therapistId);
-    const bar='<div style="display:flex;align-items:center;gap:5px"><span style="font-size:.76rem;font-weight:600;color:var(--text)">'+p.sessoes+'/6</span><div style="flex:1;height:3px;background:var(--bg4);border-radius:50px;min-width:32px"><div style="width:'+Math.round(p.sessoes/6*100)+'%;height:100%;border-radius:50px;background:var(--grad)"></div></div></div>';
-    const statusBtns='<div style="display:flex;gap:3px;margin-top:5px;flex-wrap:wrap">'+['espera','andamento','pausado','finalizado','inativo'].map(s=>'<button class="sbt'+(p.status===s?' '+bc[s]:'')+'" title="'+(s==='espera'?'⏳ Espera':s==='andamento'?'▶️ Em andamento':s==='pausado'?'⏸️ Pausado':s==='finalizado'?'✅ Finalizado':'💤 Inativo')+'" onclick="setStatusAdmin(\''+p.id+'\',\''+s+'\')" style="flex:none;width:24px;height:24px;font-size:.62rem;padding:0">'+sl[s]+'</button>').join('')+'</div>';
-    const statusCell='<div style="display:inline-flex;align-items:center;gap:6px"><div style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:'+sc[p.status||'espera']+'"></div>'+statusBadge(p.status)+'</div>'+statusBtns;
-    const acoes='<button class="link-btn" onclick="openFicha(\''+p.id+'\')">Ficha</button> <button class="link-btn" style="color:var(--teal)" onclick="openAssignFor(\''+p.id+'\')">Atribuir</button>';
-    return'<tr><td><strong>'+p.nome+'</strong>'+_riscoBadge(_riscoPaciente(p))+'<br><span style="font-size:.7rem;color:var(--text3)">'+p.tipo+'</span></td><td>'+(t?t.nome:'<span style="color:var(--text3);font-size:.76rem">Não atribuído</span>')+'</td><td style="min-width:80px">'+bar+'</td><td style="min-width:130px">'+statusCell+'</td><td>'+acoes+'</td></tr>';
+    const bar='<div style="display:flex;align-items:center;gap:5px"><span style="font-size:.76rem;font-weight:600;color:var(--text)">'+escHtml(p.sessoes)+'/6</span><div style="flex:1;height:3px;background:var(--bg4);border-radius:50px;min-width:32px"><div style="width:'+escHtml(Math.round(p.sessoes/6*100))+'%;height:100%;border-radius:50px;background:var(--grad)"></div></div></div>';
+    const statusBtns='<div style="display:flex;gap:3px;margin-top:5px;flex-wrap:wrap">'+['espera','andamento','pausado','finalizado','inativo'].map(s=>'<button class="sbt'+(p.status===s?' '+escHtml(bc[s]):'')+'" title="'+(s==='espera'?'⏳ Espera':s==='andamento'?'▶️ Em andamento':s==='pausado'?'⏸️ Pausado':s==='finalizado'?'✅ Finalizado':'💤 Inativo')+'" onclick="setStatusAdmin(\''+escJs(p.id)+'\',\''+escJs(s)+'\')" style="flex:none;width:24px;height:24px;font-size:.62rem;padding:0">'+escHtml(sl[s])+'</button>').join('')+'</div>';
+    const statusCell='<div style="display:inline-flex;align-items:center;gap:6px"><div style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:'+escHtml(sc[p.status||'espera'])+'"></div>'+statusBadge(p.status)+'</div>'+statusBtns;
+    const acoes='<button class="link-btn" onclick="openFicha(\''+escJs(p.id)+'\')">Ficha</button> <button class="link-btn" style="color:var(--teal)" onclick="openAssignFor(\''+escJs(p.id)+'\')">Atribuir</button>';
+    return'<tr><td><strong>'+escHtml(p.nome)+'</strong>'+_riscoBadge(_riscoPaciente(p))+'<br><span style="font-size:.7rem;color:var(--text3)">'+escHtml(p.tipo)+'</span></td><td>'+(t?escHtml(t.nome):'<span style="color:var(--text3);font-size:.76rem">Não atribuído</span>')+'</td><td style="min-width:80px">'+bar+'</td><td style="min-width:130px">'+statusCell+'</td><td>'+acoes+'</td></tr>';
   }).join('');
 }
 function renderFichasTable(list){
@@ -2855,7 +2859,7 @@ function renderFichasTable(list){
     const t=therapists.find(x=>x.id===p.therapistId);
     const pref=p.preferenciaT||'—';
     const prefColor=pref!=='—'&&pref!=='Sem preferência'?'color:var(--teal)':'color:var(--text3)';
-    return'<tr><td><strong>'+p.nome+'</strong></td><td>'+p.tipo+'</td><td>'+p.data+'</td><td>'+(p.sintomas||[]).slice(0,3).join(', ')+'</td><td style="font-size:.76rem;max-width:160px"><span style="'+prefColor+'">'+pref+'</span></td><td>'+(t?t.nome:'—')+'</td><td><button class="link-btn" onclick="openFicha(\''+p.id+'\')">Ver</button></td></tr>';
+    return'<tr><td><strong>'+escHtml(p.nome)+'</strong></td><td>'+escHtml(p.tipo)+'</td><td>'+escHtml(p.data)+'</td><td>'+escHtml((p.sintomas||[]).slice(0,3).join(', '))+'</td><td style="font-size:.76rem;max-width:160px"><span style="'+prefColor+'">'+escHtml(pref)+'</span></td><td>'+(t?escHtml(t.nome):'—')+'</td><td><button class="link-btn" onclick="openFicha(\''+escJs(p.id)+'\')">Ver</button></td></tr>';
   }).join('');
 }
 function filterFichasTable(v){renderFichasTable(patients.filter(p=>p.nome.toLowerCase().includes(v.toLowerCase())));}
@@ -2870,8 +2874,8 @@ function renderCasaisTable(list){
     const data=c.created_at?new Date(c.created_at).toLocaleDateString('pt-BR'):'—';
     let cfList=[];try{cfList=Array.isArray(c.conflitos)?c.conflitos:(typeof c.conflitos==='string'?(JSON.parse(c.conflitos||'[]')||[]):[]);}catch(e){cfList=[];}
     const st=c.status||'espera';
-    const sel='<select class="filter-select" style="width:auto;min-width:130px;font-size:.74rem" onchange="setStatusAdmin(\''+c.id+'\',this.value)">'+Object.keys(STL).map(k=>'<option value="'+k+'"'+(st===k?' selected':'')+'>'+STL[k]+'</option>').join('')+'</select>';
-    return'<tr><td><strong>'+c.p1_nome+' & '+c.p2_nome+'</strong>'+_riscoBadge(_riscoCasal(c))+'<br><span style="font-size:.7rem;color:var(--text3)">'+(cfList.length?'Conflitos: '+cfList.slice(0,2).join(', '):'')+'</span></td><td>'+(c.tempo_juntos||'—')+'</td><td>'+data+'</td><td>'+(c.conexao_emocional||'—')+'</td><td>'+(t?t.nome:'<span style="color:var(--text3);font-size:.76rem">Não atribuído</span>')+'</td><td>'+sel+' <span style="font-size:.68rem;color:var(--text3);white-space:nowrap">'+(c.sessoes||0)+'/6</span></td><td><button class="link-btn" onclick="openFichaCasal(\''+c.id+'\')">Ver</button> <button class="link-btn" style="color:var(--teal)" onclick="openAssignForCasal(\''+c.id+'\')">Atribuir</button></td></tr>';
+    const sel='<select class="filter-select" style="width:auto;min-width:130px;font-size:.74rem" onchange="setStatusAdmin(\''+escJs(c.id)+'\',this.value)">'+Object.keys(STL).map(k=>'<option value="'+escHtml(k)+'"'+(st===k?' selected':'')+'>'+escHtml(STL[k])+'</option>').join('')+'</select>';
+    return'<tr><td><strong>'+escHtml(c.p1_nome)+' & '+escHtml(c.p2_nome)+'</strong>'+_riscoBadge(_riscoCasal(c))+'<br><span style="font-size:.7rem;color:var(--text3)">'+(cfList.length?'Conflitos: '+escHtml(cfList.slice(0,2).join(', ')):'')+'</span></td><td>'+(escHtml(c.tempo_juntos)||'—')+'</td><td>'+escHtml(data)+'</td><td>'+(escHtml(c.conexao_emocional)||'—')+'</td><td>'+(t?escHtml(t.nome):'<span style="color:var(--text3);font-size:.76rem">Não atribuído</span>')+'</td><td>'+sel+' <span style="font-size:.68rem;color:var(--text3);white-space:nowrap">'+(escHtml(c.sessoes)||0)+'/6</span></td><td><button class="link-btn" onclick="openFichaCasal(\''+escJs(c.id)+'\')">Ver</button> <button class="link-btn" style="color:var(--teal)" onclick="openAssignForCasal(\''+escJs(c.id)+'\')">Atribuir</button></td></tr>';
   }).join('');
 }
 function filterCasaisTable(v){renderCasaisTable(currentCasais.filter(c=>(c.p1_nome||'').toLowerCase().includes(v.toLowerCase())||(c.p2_nome||'').toLowerCase().includes(v.toLowerCase())));}
@@ -2939,13 +2943,14 @@ function fmtWaLink(tel){
   return num?'https://wa.me/55'+num:null;
 }
 function renderDetailRows(rows){
-  return rows.map(([k,v])=>{
+  return rows.map(([k,v0])=>{
+    const htmlV=v0 instanceof SafeHtml,v=htmlV?v0.s:v0;
     const waFields=['Telefone','Tel. P1','Tel. P2'];
     if(waFields.includes(k)&&v&&v!=='—'){
       const link=fmtWaLink(v);
-      if(link) return'<div class="detail-row"><span class="dk">'+k+'</span><span class="dv"><a href="'+link+'" target="_blank" style="color:var(--teal);text-decoration:none;display:inline-flex;align-items:center;gap:5px">'+v+' <span style="font-size:.7rem;background:rgba(45,212,170,.12);border:1px solid rgba(45,212,170,.25);border-radius:50px;padding:1px 7px">WhatsApp ↗</span></a></span></div>';
+      if(link) return'<div class="detail-row"><span class="dk">'+escHtml(k)+'</span><span class="dv"><a href="'+escHtml(link)+'" target="_blank" style="color:var(--teal);text-decoration:none;display:inline-flex;align-items:center;gap:5px">'+escHtml(v)+' <span style="font-size:.7rem;background:rgba(45,212,170,.12);border:1px solid rgba(45,212,170,.25);border-radius:50px;padding:1px 7px">WhatsApp ↗</span></a></span></div>';
     }
-    return'<div class="detail-row"><span class="dk">'+k+'</span><span class="dv">'+v+'</span></div>';
+    return'<div class="detail-row"><span class="dk">'+escHtml(k)+'</span><span class="dv">'+(htmlV?v:escHtml(v))+'</span></div>';
   }).join('');
 }
 let _currentCasalId=null;
@@ -2955,7 +2960,7 @@ function openFichaCasal(id){
   const t=therapists.find(x=>x.id===c.therapistId);
   let conflitos=[];try{conflitos=Array.isArray(c.conflitos)?c.conflitos:JSON.parse(c.conflitos||'[]');}catch(e){}
   document.getElementById('mc-name').textContent=c.p1_nome+' & '+c.p2_nome;
-  const rows=[['Pessoa 1',c.p1_nome],['Nascimento P1',c.p1_idade||'—'],['Profissão P1',c.p1_profissao||'—'],['Estado Civil P1',c.p1_ecivil||'—'],['Tel. P1',c.p1_telefone||'—'],['Religião P1',c.p1_religiao||'—'],['Pessoa 2',c.p2_nome],['Nascimento P2',c.p2_idade||'—'],['Profissão P2',c.p2_profissao||'—'],['Estado Civil P2',c.p2_ecivil||'—'],['Tel. P2',c.p2_telefone||'—'],['Religião P2',c.p2_religiao||'—'],['Tempo juntos',c.tempo_juntos||'—'],['Estado',c.estado||'—'],['Cidade',c.cidade||'—'],['Filhos',c.filhos||'—'],['Conflitos',conflitos.join(', ')||'—'],['Outro conflito',c.conflito_outro||'—'],['Conexão emocional',c.conexao_emocional||'—'],['Ansiedade',c.ansiedade||'—'],['Depressão',c.depressao||'—'],['Crises emocionais',c.crises_emocionais||'—'],['Terapia anterior',c.terapia_anterior||'—'],['Motivação',c.motivacao||'—'],['Expectativas',c.expectativas||'—'],['Dedicação P1',c.dedicacao_p1||'—'],['Dedicação P2',c.dedicacao_p2||'—'],['🗓 Horário escolhido',c.horarioPreferido?'<span style="color:var(--teal);font-weight:600">'+c.horarioPreferido+'</span>':'—'],['Terapeuta',t?t.nome:'Não atribuído'],['Status',c.status||'andamento']];
+  const rows=[['Pessoa 1',c.p1_nome],['Nascimento P1',c.p1_idade||'—'],['Profissão P1',c.p1_profissao||'—'],['Estado Civil P1',c.p1_ecivil||'—'],['Tel. P1',c.p1_telefone||'—'],['Religião P1',c.p1_religiao||'—'],['Pessoa 2',c.p2_nome],['Nascimento P2',c.p2_idade||'—'],['Profissão P2',c.p2_profissao||'—'],['Estado Civil P2',c.p2_ecivil||'—'],['Tel. P2',c.p2_telefone||'—'],['Religião P2',c.p2_religiao||'—'],['Tempo juntos',c.tempo_juntos||'—'],['Estado',c.estado||'—'],['Cidade',c.cidade||'—'],['Filhos',c.filhos||'—'],['Conflitos',conflitos.join(', ')||'—'],['Outro conflito',c.conflito_outro||'—'],['Conexão emocional',c.conexao_emocional||'—'],['Ansiedade',c.ansiedade||'—'],['Depressão',c.depressao||'—'],['Crises emocionais',c.crises_emocionais||'—'],['Terapia anterior',c.terapia_anterior||'—'],['Motivação',c.motivacao||'—'],['Expectativas',c.expectativas||'—'],['Dedicação P1',c.dedicacao_p1||'—'],['Dedicação P2',c.dedicacao_p2||'—'],['🗓 Horário escolhido',c.horarioPreferido?safeHtml('<span style="color:var(--teal);font-weight:600">'+escHtml(c.horarioPreferido)+'</span>'):'—'],['Terapeuta',t?t.nome:'Não atribuído'],['Status',c.status||'andamento']];
   document.getElementById('mc-body').innerHTML=renderDetailRows(rows);
   document.getElementById('modal-casal').classList.add('open');
 }
@@ -2967,8 +2972,8 @@ function openFicha(id){
   const p=patients.find(x=>x.id===id);if(!p)return;const t=therapists.find(x=>x.id===p.therapistId);
   document.getElementById('mf-name').textContent=p.nome;
   const rows=p.tipo==='Adulto'
-    ?[['Tipo',p.tipo],['Entrada',p.data],['Nome',p.nome],['Nascimento',(()=>{if(!p.nasc)return'—';const id=calcIdade(p.nasc);return p.nasc+(id!==null?' ('+id+' anos)':'');})()],['Sexo',p.sexo||'—'],['Estado Civil',p.ecivil||'—'],['CPF',p.cpf||'—'],['Telefone',p.tel],['E-mail',p.email||'—'],['Estado',p.estado||'—'],['Cidade',p.cidade||'—'],['Religião',p.religiao||'—'],['Renda',p.renda||'—'],['Auxílio gov.',p.auxilio||'—'],['Queixa principal',p.queixa],['Sintomas',(p.sintomas||[]).join(', ')||'—'],['Terapia anterior',p.terapia||'—'],['Medicamentos',p.med||'—'],['Motivação',p.motivacao||'—'],['Expectativa',p.expectativa||'—'],['Pref. Terapeuta',p.preferenciaT||'—'],['🗓 Horário escolhido',p.horarioPreferido?'<span style="color:var(--teal);font-weight:600">'+p.horarioPreferido+'</span>':'—'],['✍ Assinatura / Consentimento',p.assinatura_consentimento?'<span style="color:var(--teal);font-weight:600">✓ '+p.assinatura_consentimento+'</span>':'<span style="color:var(--red)">Não preenchido</span>'],['Terapeuta',t?t.nome:'Não atribuído'],['Status',p.status],['Sessões',p.sessoes+'/6']]
-    :[['Tipo',p.tipo],['Entrada',p.data],['Nome',p.nome],['Nascimento',(()=>{if(!p.nasc)return'—';const id=calcIdade(p.nasc);return p.nasc+(id!==null?' ('+id+' anos)':'');})()],['Sexo',p.sexo||'—'],['Escola',p.escola||'—'],['Reside com',p.reside||'—'],['Estado',p.estado||'—'],['Cidade',p.cidade||'—'],['Responsável',(p.resp||'—')+' ('+p.parent+')'],['Telefone',p.tel],['E-mail',p.email||'—'],['Religião',p.religiao||'—'],['Renda familiar',p.renda||'—'],['Auxílio gov.',p.auxilio||'—'],['Queixa principal',p.queixa],['Histórico',p.hist||'—'],['Sintomas',(p.sintomas||[]).join(', ')||'—'],['Motivação',p.motivacao||'—'],['Expectativa',p.expectativa||'—'],['Pref. Terapeuta',p.preferenciaT||'—'],['🗓 Horário escolhido',p.horarioPreferido?'<span style="color:var(--teal);font-weight:600">'+p.horarioPreferido+'</span>':'—'],['✍ Assinatura / Consentimento',p.assinatura_consentimento?'<span style="color:var(--teal);font-weight:600">✓ '+p.assinatura_consentimento+'</span>':'<span style="color:var(--red)">Não preenchido</span>'],['Terapeuta',t?t.nome:'Não atribuído'],['Status',p.status],['Sessões',p.sessoes+'/6']];
+    ?[['Tipo',p.tipo],['Entrada',p.data],['Nome',p.nome],['Nascimento',(()=>{if(!p.nasc)return'—';const id=calcIdade(p.nasc);return p.nasc+(id!==null?' ('+id+' anos)':'');})()],['Sexo',p.sexo||'—'],['Estado Civil',p.ecivil||'—'],['CPF',p.cpf||'—'],['Telefone',p.tel],['E-mail',p.email||'—'],['Estado',p.estado||'—'],['Cidade',p.cidade||'—'],['Religião',p.religiao||'—'],['Renda',p.renda||'—'],['Auxílio gov.',p.auxilio||'—'],['Queixa principal',p.queixa],['Sintomas',(p.sintomas||[]).join(', ')||'—'],['Terapia anterior',p.terapia||'—'],['Medicamentos',p.med||'—'],['Motivação',p.motivacao||'—'],['Expectativa',p.expectativa||'—'],['Pref. Terapeuta',p.preferenciaT||'—'],['🗓 Horário escolhido',p.horarioPreferido?safeHtml('<span style="color:var(--teal);font-weight:600">'+escHtml(p.horarioPreferido)+'</span>'):'—'],['✍ Assinatura / Consentimento',p.assinatura_consentimento?safeHtml('<span style="color:var(--teal);font-weight:600">✓ '+escHtml(p.assinatura_consentimento)+'</span>'):safeHtml('<span style="color:var(--red)">Não preenchido</span>')],['Terapeuta',t?t.nome:'Não atribuído'],['Status',p.status],['Sessões',p.sessoes+'/6']]
+    :[['Tipo',p.tipo],['Entrada',p.data],['Nome',p.nome],['Nascimento',(()=>{if(!p.nasc)return'—';const id=calcIdade(p.nasc);return p.nasc+(id!==null?' ('+id+' anos)':'');})()],['Sexo',p.sexo||'—'],['Escola',p.escola||'—'],['Reside com',p.reside||'—'],['Estado',p.estado||'—'],['Cidade',p.cidade||'—'],['Responsável',(p.resp||'—')+' ('+p.parent+')'],['Telefone',p.tel],['E-mail',p.email||'—'],['Religião',p.religiao||'—'],['Renda familiar',p.renda||'—'],['Auxílio gov.',p.auxilio||'—'],['Queixa principal',p.queixa],['Histórico',p.hist||'—'],['Sintomas',(p.sintomas||[]).join(', ')||'—'],['Motivação',p.motivacao||'—'],['Expectativa',p.expectativa||'—'],['Pref. Terapeuta',p.preferenciaT||'—'],['🗓 Horário escolhido',p.horarioPreferido?safeHtml('<span style="color:var(--teal);font-weight:600">'+escHtml(p.horarioPreferido)+'</span>'):'—'],['✍ Assinatura / Consentimento',p.assinatura_consentimento?safeHtml('<span style="color:var(--teal);font-weight:600">✓ '+escHtml(p.assinatura_consentimento)+'</span>'):safeHtml('<span style="color:var(--red)">Não preenchido</span>')],['Terapeuta',t?t.nome:'Não atribuído'],['Status',p.status],['Sessões',p.sessoes+'/6']];
   document.getElementById('mf-body').innerHTML=renderDetailRows(rows);
   const removeBtn=document.getElementById('mf-remove-t-btn');
   const deleteBtn=document.getElementById('mf-delete-btn');
@@ -3036,8 +3041,8 @@ function myPatients(){
       nome: c.p1_nome+' & '+c.p2_nome,
       tipo: 'Casal',
       _isCasal: true,
-      status: c.status||'espera',
-      sessoes: c.sessoes||0,
+      status: ['espera','andamento','pausado','finalizado','inativo'].includes(c.status)?c.status:'espera',
+      sessoes: parseInt(c.sessoes,10)||0,
       queixa: c.queixa||c.motivo||c.motivacao||'',
       sintomas: [],
       obs: c.obs||'',
@@ -3059,18 +3064,18 @@ function renderTherapistCards(){
   const sorted=[...mine.filter(p=>p.status!=='finalizado'&&p.status!=='inativo'),...mine.filter(p=>p.status==='finalizado'),...mine.filter(p=>p.status==='inativo')];
   c.innerHTML=sorted.map(p=>{
     const pct=Math.round((p.sessoes/6)*100),ic={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)',inativo:'#94a3b8'}[p.status]||'var(--yellow)',bc={espera:'ay',andamento:'ab',pausado:'ar',finalizado:'ag',inativo:'ai'};
-    const btns=['espera','andamento','pausado','finalizado','inativo'].map(s=>'<button class="sbt'+(p.status===s?' '+bc[s]:'')+'" title="'+(s==='espera'?'⏳ Espera':s==='andamento'?'▶️ Em andamento':s==='pausado'?'⏸️ Pausado':s==='finalizado'?'✅ Finalizado':'💤 Inativo')+'" onclick="setStatus(\''+p.id+'\',\''+s+'\')">'+(s==='espera'?'⏳':s==='andamento'?'▶️':s==='pausado'?'⏸️':s==='finalizado'?'✅':'💤')+'</button>').join('');
+    const btns=['espera','andamento','pausado','finalizado','inativo'].map(s=>'<button class="sbt'+(p.status===s?' '+escHtml(bc[s]):'')+'" title="'+(s==='espera'?'⏳ Espera':s==='andamento'?'▶️ Em andamento':s==='pausado'?'⏸️ Pausado':s==='finalizado'?'✅ Finalizado':'💤 Inativo')+'" onclick="setStatus(\''+escJs(p.id)+'\',\''+escJs(s)+'\')">'+(s==='espera'?'⏳':s==='andamento'?'▶️':s==='pausado'?'⏸️':s==='finalizado'?'✅':'💤')+'</button>').join('');
     const next=_hjProxima(p.id);
     const dots=[1,2,3,4,5,6].map(i=>'<div class="sess-dot'+(i<=p.sessoes?' done':'')+(i===p.sessoes&&p.sessoes<6?' current':'')+'"></div>').join('');
-    return'<div class="patient-card" style="'+(p.status==="finalizado"?'opacity:.72;border-color:var(--teal)':p.status==="inativo"?'opacity:.45;border-color:#94a3b8;filter:grayscale(.5)':'')+'"><div class="pch"><div class="p-avatar">'+initials(p.nome)+'</div><div class="p-info"><h4>'+p.nome+'</h4><p>'+p.tipo+' · '+((p.sintomas||[])[0]||p.queixa.slice(0,22))+'</p></div><div class="p-ind" style="background:'+ic+'"></div></div>'
-    +'<div class="pcb"><div class="sess-row"><span class="sess-lbl">Sessões</span><span class="sess-cnt">'+p.sessoes+'/6</span></div>'
+    return'<div class="patient-card" style="'+(p.status==="finalizado"?'opacity:.72;border-color:var(--teal)':p.status==="inativo"?'opacity:.45;border-color:#94a3b8;filter:grayscale(.5)':'')+'"><div class="pch"><div class="p-avatar">'+escHtml(initials(p.nome))+'</div><div class="p-info"><h4>'+escHtml(p.nome)+'</h4><p>'+escHtml(p.tipo)+' · '+(escHtml((p.sintomas||[])[0])||escHtml(p.queixa.slice(0,22)))+'</p></div><div class="p-ind" style="background:'+ic+'"></div></div>'
+    +'<div class="pcb"><div class="sess-row"><span class="sess-lbl">Sessões</span><span class="sess-cnt">'+escHtml(p.sessoes)+'/6</span></div>'
     +'<div class="pbar"><div class="pfill" style="width:'+pct+'%'+(p.sessoes>=6?';background:var(--teal)':'')+'"></div></div>'
-    +'<div class="sess-controls"><button class="sess-btn" onclick="changeSessoes(\''+p.id+'\',-1)" '+(p.sessoes<=0?'disabled':'')+'>−</button><div class="sess-dots">'+dots+'</div><button class="sess-btn" onclick="changeSessoes(\''+p.id+'\',1)" '+(p.sessoes>=6?'disabled':'')+'>+</button></div>'
+    +'<div class="sess-controls"><button class="sess-btn" onclick="changeSessoes(\''+escJs(p.id)+'\',-1)" '+(p.sessoes<=0?'disabled':'')+'>−</button><div class="sess-dots">'+dots+'</div><button class="sess-btn" onclick="changeSessoes(\''+escJs(p.id)+'\',1)" '+(p.sessoes>=6?'disabled':'')+'>+</button></div>'
     +(p.sessoes>=6?'<div style="font-size:.7rem;color:var(--teal);font-weight:600;margin-bottom:9px;text-align:center">Contrato concluído</div>':'')
-    +(next?'<div style="font-size:.7rem;color:var(--blue);margin-bottom:9px">Próxima: '+fmtDate(next.date)+' às '+next.time+'</div>':'<div style="font-size:.7rem;color:var(--text3);margin-bottom:9px">Sem sessão agendada</div>')
+    +(next?'<div style="font-size:.7rem;color:var(--blue);margin-bottom:9px">Próxima: '+escHtml(fmtDate(next.date))+' às '+escHtml(next.time)+'</div>':'<div style="font-size:.7rem;color:var(--text3);margin-bottom:9px">Sem sessão agendada</div>')
     +(_hjParado(p)?'<div class="hj-alerta">⚠️ Acompanhamento parado: sem próxima sessão agendada</div>':'')
     +_devCardHtml(p)
-    +'</div>'+(next||(['espera','andamento'].includes(p.status)&&(Number(p.sessoes)||0)<6)?'<div class="hj-card-zap hj-acoes">'+_hjZap(p,next)+'</div>':'')+'<div class="pcf">'+btns+'<button class="link-btn" style="margin-left:auto;font-size:.72rem;color:var(--blue)" onclick="openFicha(\''+p.id+'\')">📋 Ver ficha completa</button></div></div>';
+    +'</div>'+(next||(['espera','andamento'].includes(p.status)&&(Number(p.sessoes)||0)<6)?'<div class="hj-card-zap hj-acoes">'+_hjZap(p,next)+'</div>':'')+'<div class="pcf">'+btns+'<button class="link-btn" style="margin-left:auto;font-size:.72rem;color:var(--blue)" onclick="openFicha(\''+escJs(p.id)+'\')">📋 Ver ficha completa</button></div></div>';
   }).join('');
 }
 async function changeSessoes(id,delta){const f=findFicha(id);if(!f)return;const p=f.rec;const n=Math.min(6,Math.max(0,(p.sessoes||0)+delta));if(n===p.sessoes)return;if(delta>0&&!_podeRegistrarSessao(p))return;p.sessoes=n;if(n>=6&&p.status!=='finalizado'&&p.status!=='inativo')p.status='finalizado';else if(n>=1&&p.status==='espera')p.status='andamento';else if(n===0&&p.status==='andamento')p.status='espera';const ok=await dbUpdate(f.table,id,{sessoes:n,status:p.status});if(ok){renderTherapistCards();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();atualizarAlertaPendentes();showToast(delta>0?'✓ Sessão '+n+'/6 registrada! Status: '+(p.status==='andamento'?'▶️ Em andamento':p.status):'Sessão removida ('+n+'/6)');}}
@@ -3092,12 +3097,12 @@ async function updateDev(id,v,n){
 }
 function _devCardHtml(p){
   const n=p.sessoes||1,saved=(p.devolutivas&&p.devolutivas[String(n)])||'',dr=devDraftGet(p.id,n),hasDr=dr!==null&&dr!==saved,txt=hasDr?dr:saved;
-  return '<div class="dev-lbl">Devolutiva · Sessão '+n+(p.sessoes?'':' <span style="font-weight:400;color:var(--text3)">(ainda não registrada)</span>')+' <button class="dev-link" onclick="openDevHistory(\''+p.id+'\')">Histórico →</button></div>'
+  return '<div class="dev-lbl">Devolutiva · Sessão '+n+(p.sessoes?'':' <span style="font-weight:400;color:var(--text3)">(ainda não registrada)</span>')+' <button class="dev-link" onclick="openDevHistory(\''+escJs(p.id)+'\')">Histórico →</button></div>'
     +(hasDr?'<div style="font-size:.7rem;color:var(--yellow);margin-bottom:4px">⚠️ Texto ainda não enviado ao servidor. Toque em Salvar.</div>':'')
-    +'<textarea class="dev-txt" id="dev-ta-'+p.id+'" placeholder="Devolutiva da sessão '+n+'..." oninput="devDraftPut(\''+p.id+'\','+n+',this.value)" onchange="updateDev(\''+p.id+'\',this.value,'+n+')">'+escHtml(txt)+'</textarea>'
-    +'<div style="display:flex;justify-content:flex-end;margin-top:4px"><button class="link-btn" style="font-size:.72rem;color:var(--blue)" onclick="updateDev(\''+p.id+'\',document.getElementById(\'dev-ta-'+p.id+'\').value,'+n+')">💾 Salvar devolutiva</button></div>';
+    +'<textarea class="dev-txt" id="dev-ta-'+escHtml(p.id)+'" placeholder="Devolutiva da sessão '+n+'..." oninput="devDraftPut(\''+escJs(p.id)+'\','+n+',this.value)" onchange="updateDev(\''+escJs(p.id)+'\',this.value,'+n+')">'+escHtml(txt)+'</textarea>'
+    +'<div style="display:flex;justify-content:flex-end;margin-top:4px"><button class="link-btn" style="font-size:.72rem;color:var(--blue)" onclick="updateDev(\''+escJs(p.id)+'\',document.getElementById(\'dev-ta-'+escJs(p.id)+'\').value,'+n+')">💾 Salvar devolutiva</button></div>';
 }
-function renderObsList(){const c=document.getElementById('obs-list');if(!c)return;const mine=myPatients();if(!mine.length){c.innerHTML='<p style="color:var(--text3);font-size:.82rem">Nenhum paciente atribuído.</p>';return;}c.innerHTML=mine.map(p=>'<div><div style="font-weight:600;font-size:.86rem;margin-bottom:6px;color:var(--text)">'+p.nome+' <span style="font-weight:400;color:var(--text2);font-size:.74rem">— '+p.tipo+'</span></div><textarea style="width:100%;background:var(--bg3);border:1px solid var(--border2);color:var(--text);border-radius:8px;padding:9px 11px;font-size:.8rem;resize:vertical;min-height:64px;outline:none;transition:border-color .2s" onfocus="this.style.borderColor=\'var(--blue)\'" onblur="this.style.borderColor=\'var(--border2)\'" onchange="updateObs(\''+p.id+'\',this.value)">'+p.obs+'</textarea></div>').join('');}
+function renderObsList(){const c=document.getElementById('obs-list');if(!c)return;const mine=myPatients();if(!mine.length){c.innerHTML='<p style="color:var(--text3);font-size:.82rem">Nenhum paciente atribuído.</p>';return;}c.innerHTML=mine.map(p=>'<div><div style="font-weight:600;font-size:.86rem;margin-bottom:6px;color:var(--text)">'+escHtml(p.nome)+' <span style="font-weight:400;color:var(--text2);font-size:.74rem">— '+escHtml(p.tipo)+'</span></div><textarea style="width:100%;background:var(--bg3);border:1px solid var(--border2);color:var(--text);border-radius:8px;padding:9px 11px;font-size:.8rem;resize:vertical;min-height:64px;outline:none;transition:border-color .2s" onfocus="this.style.borderColor=\'var(--blue)\'" onblur="this.style.borderColor=\'var(--border2)\'" onchange="updateObs(\''+escJs(p.id)+'\',this.value)">'+escHtml(p.obs)+'</textarea></div>').join('');}
 async function updateObs(id,v){const f=findFicha(id);if(f){f.rec.obs=v;await dbUpdate(f.table,id,{obs:v});}}
 
 // ══ CALENDÁRIO ══
@@ -3142,7 +3147,7 @@ function _hjZap(p,ap){
     return'<a class="hj-btn zap" target="_blank" rel="noopener noreferrer" href="'+_mapaEsc('https://wa.me/'+num+'?text='+encodeURIComponent(_hjMensagem(nome,ap)))+'">'+(ap?'Confirmar':'Combinar horário')+' no WhatsApp'+(p._isCasal&&nome?' ('+_mapaEsc(nome)+')':'')+'</a>';}).join('');
   return links||'<span class="hj-sem">Sem telefone válido na ficha</span>';
 }
-function _hjAcao(rotulo,fn,id){return'<button type="button" class="hj-btn" data-id="'+_mapaEsc(id)+'" onclick="'+fn+'(this.dataset.id)">'+rotulo+'</button>';}
+function _hjAcao(rotulo,fn,id){return'<button type="button" class="hj-btn" data-id="'+_mapaEsc(id)+'" onclick="'+escJs(fn)+'(this.dataset.id)">'+escHtml(rotulo)+'</button>';}
 function agendarDeHoje(pid){
   const aba=[...document.querySelectorAll('#therapist-tabs .tab-btn')].find(b=>b.textContent.trim()==='Agenda');
   switchTab('t','agenda',aba);initCal('t');selectDay('t',_hjAgora().dia);
@@ -3156,17 +3161,17 @@ function renderHoje(){
   const minhas=appointments.filter(a=>porId.has(a.patientId)).sort(_hjOrdem);
   const hoje=minhas.filter(a=>a.date===n.dia),prox=minhas.find(a=>_hjFutura(a,n));
   const nome=a=>_mapaEsc(porId.get(a.patientId).nome),hora=a=>_mapaEsc(String(a.time||'').slice(0,5));
-  const secao=(titulo,itens,vazio,x)=>'<section class="hj-sec'+(x&&x.cls?' '+x.cls:'')+'"'+(x&&x.id?' id="'+x.id+'"':'')+'><h2>'+titulo+'</h2>'+(itens.length?itens.join(''):'<div class="hj-vazio">'+vazio+'</div>')+'</section>';
-  let h='<div class="hj-data">'+n.d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})+'</div>';
+  const secao=(titulo,itens,vazio,x)=>'<section class="hj-sec'+(x&&x.cls?' '+escHtml(x.cls):'')+'"'+(x&&x.id?' id="'+escHtml(x.id)+'"':'')+'><h2>'+escHtml(titulo)+'</h2>'+(itens.length?itens.join(''):'<div class="hj-vazio">'+escHtml(vazio)+'</div>')+'</section>';
+  let h='<div class="hj-data">'+escHtml(n.d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'}))+'</div>';
   const _r=_pendResumo();
-  if(_r.total)h+='<button type="button" class="hj-alerta-pend" onclick="irParaPendentes()"><span class="ico">⚠️</span><span>'+_pendTexto(_r)+' — toque para ver</span></button>';
+  if(_r.total)h+='<button type="button" class="hj-alerta-pend" onclick="irParaPendentes()"><span class="ico">⚠️</span><span>'+escHtml(_pendTexto(_r))+' — toque para ver</span></button>';
   if(prox){const p=porId.get(prox.patientId);
-    h+='<div class="hj-proxima"><div><div class="hj-hora">'+hora(prox)+'</div><small class="hj-sem">'+_hjDia(prox.date)+'</small></div><div class="hj-info"><small>Próxima sessão</small><strong>'+nome(prox)+'</strong><small>'+_mapaEsc(prox.mode||'')+(prox.obs?' · '+_mapaEsc(prox.obs):'')+'</small></div><div class="hj-acoes">'+_hjZap(p,prox)+_hjAcao('Ver ficha','openFicha',p.id)+'</div></div>';
+    h+='<div class="hj-proxima"><div><div class="hj-hora">'+hora(prox)+'</div><small class="hj-sem">'+escHtml(_hjDia(prox.date))+'</small></div><div class="hj-info"><small>Próxima sessão</small><strong>'+nome(prox)+'</strong><small>'+_mapaEsc(prox.mode||'')+(prox.obs?' · '+_mapaEsc(prox.obs):'')+'</small></div><div class="hj-acoes">'+_hjZap(p,prox)+_hjAcao('Ver ficha','openFicha',p.id)+'</div></div>';
   }
   h+=secao('Sessões de hoje ('+hoje.length+')',hoje.map(a=>{const p=porId.get(a.patientId),passou=!_hjFutura(a,n);
     return'<div class="hj-item'+(passou?' passou':'')+'"><div><strong>'+hora(a)+' · '+nome(a)+'</strong><small>'+_mapaEsc(a.mode||'')+(passou?' · horário já passou':'')+'</small></div><div class="hj-acoes">'+(passou?'':_hjZap(p,a))+_hjAcao('Ver ficha','openFicha',p.id)+'</div></div>';}),'Nenhuma sessão agendada para hoje.');
   const pend=meus.map(p=>[p,_hjPendentes(p)]).filter(x=>x[1].length);
-  h+=secao((pend.length?'⚠️ ':'')+'Devolutivas pendentes ('+pend.reduce((t,x)=>t+x[1].length,0)+')',pend.map(([p,f])=>'<div class="hj-item"><div><strong>'+_mapaEsc(p.nome)+'</strong><small>'+(f.length>1?'Sessões ':'Sessão ')+f.join(', ')+'</small></div><div class="hj-acoes">'+_hjAcao('Escrever devolutiva','openDevHistory',p.id)+'</div></div>'),'Nenhuma devolutiva pendente.',{id:'hj-pendentes',cls:pend.length?'pend':''});
+  h+=secao((pend.length?'⚠️ ':'')+'Devolutivas pendentes ('+pend.reduce((t,x)=>t+x[1].length,0)+')',pend.map(([p,f])=>'<div class="hj-item"><div><strong>'+_mapaEsc(p.nome)+'</strong><small>'+(f.length>1?'Sessões ':'Sessão ')+escHtml(f.join(', '))+'</small></div><div class="hj-acoes">'+_hjAcao('Escrever devolutiva','openDevHistory',p.id)+'</div></div>'),'Nenhuma devolutiva pendente.',{id:'hj-pendentes',cls:pend.length?'pend':''});
   const parados=meus.filter(_hjParado);
   h+=secao('Acompanhamento parado ('+parados.length+')',parados.map(p=>'<div class="hj-item"><div><strong>'+_mapaEsc(p.nome)+'</strong><small>Em andamento, sem próxima sessão agendada</small></div><div class="hj-acoes">'+_hjZap(p,null)+_hjAcao('Agendar','agendarDeHoje',p.id)+'</div></div>'),'Todos os pacientes em andamento têm próxima sessão ou já completaram as 6.');
   box.innerHTML=h;
@@ -3188,12 +3193,12 @@ function buildCal(prefix){
   const mine=prefix==='t'&&currentTherapist?appointments.filter(a=>{const p=fichaById(a.patientId);return p&&p.therapistId===currentTherapist.id;}):appointments;
   const abd={};mine.forEach(a=>{if(!abd[a.date])abd[a.date]=[];abd[a.date].push(a);});
   gridEl.innerHTML='';
-  for(let i=0;i<fd;i++){const c=document.createElement('div');c.className='cal-day other-month';c.innerHTML='<div class="day-num">'+(dp-fd+1+i)+'</div>';gridEl.appendChild(c);}
+  for(let i=0;i<fd;i++){const c=document.createElement('div');c.className='cal-day other-month';c.innerHTML='<div class="day-num">'+(escHtml(dp-fd+1+i))+'</div>';gridEl.appendChild(c);}
   for(let d=1;d<=dm;d++){
     const ds=dateKey(year,month,d),c=document.createElement('div');
     c.className=['cal-day',ds===ts?'today':'',ds===selected?'selected':''].filter(Boolean).join(' ');
     const apts=abd[ds]||[];
-    c.innerHTML='<div class="day-num">'+d+'</div><div class="day-events">'+apts.slice(0,2).map(a=>{const p=fichaById(a.patientId);return'<div class="day-event-pill '+pColor(a.patientId)+'">'+a.time+' '+(p?p.nome.split(' ')[0]:'?')+'</div>';}).join('')+(apts.length>2?'<div class="more-badge">+'+(apts.length-2)+'</div>':'')+'</div>';
+    c.innerHTML='<div class="day-num">'+d+'</div><div class="day-events">'+apts.slice(0,2).map(a=>{const p=fichaById(a.patientId);return'<div class="day-event-pill '+escHtml(pColor(a.patientId))+'">'+escHtml(a.time)+' '+(p?escHtml(p.nome.split(' ')[0]):'?')+'</div>';}).join('')+(apts.length>2?'<div class="more-badge">+'+(escHtml(apts.length-2))+'</div>':'')+'</div>';
     c.addEventListener('click',()=>selectDay(prefix,ds));gridEl.appendChild(c);
   }
   const rem=(7-(fd+dm)%7)%7;for(let d=1;d<=rem;d++){const c=document.createElement('div');c.className='cal-day other-month';c.innerHTML='<div class="day-num">'+d+'</div>';gridEl.appendChild(c);}
@@ -3211,7 +3216,7 @@ function showDayAgenda(prefix,ds){
   }
   const apts=mine.filter(a=>a.date===ds).sort((a,b)=>a.time.localeCompare(b.time));
   if(!apts.length){agendaEl.innerHTML='<p style="color:var(--text3);font-size:.78rem">Nenhuma sessão neste dia.</p>';return;}
-  agendaEl.innerHTML=apts.map(a=>{const p=fichaById(a.patientId);const t=therapists.find(x=>x.id===(p&&p.therapistId));return'<div class="agenda-item"><div class="agenda-time">'+a.time+'</div><div class="agenda-info"><h5>'+(p?p.nome:'?')+'</h5><p>'+a.mode+(a.obs?' · '+a.obs:'')+(prefix==='admin'&&t?' · <span style="color:var(--text2);font-size:.72rem">'+t.nome+'</span>':'')+'</p></div>'+(prefix==='t'?'<button class="agenda-delete" onclick="deleteAppointment(\''+a.id+'\',\''+ds+'\')">×</button>':''  )+(prefix==='admin'?'<button class="agenda-delete" title="Apagar sessão" onclick="deleteAppointmentAdmin(\''+a.id+'\',\''+ds+'\')">×</button>':'')+'</div>';}).join('');
+  agendaEl.innerHTML=apts.map(a=>{const p=fichaById(a.patientId);const t=therapists.find(x=>x.id===(p&&p.therapistId));return'<div class="agenda-item"><div class="agenda-time">'+escHtml(a.time)+'</div><div class="agenda-info"><h5>'+(p?escHtml(p.nome):'?')+'</h5><p>'+escHtml(a.mode)+(a.obs?' · '+escHtml(a.obs):'')+(prefix==='admin'&&t?' · <span style="color:var(--text2);font-size:.72rem">'+escHtml(t.nome)+'</span>':'')+'</p></div>'+(prefix==='t'?'<button class="agenda-delete" onclick="deleteAppointment(\''+escJs(a.id)+'\',\''+escJs(ds)+'\')">×</button>':''  )+(prefix==='admin'?'<button class="agenda-delete" title="Apagar sessão" onclick="deleteAppointmentAdmin(\''+escJs(a.id)+'\',\''+escJs(ds)+'\')">×</button>':'')+'</div>';}).join('');
 }
 function buildUpcoming(prefix){
   const upEl=document.getElementById(prefix==='admin'?'admin-upcoming':'t-upcoming');if(!upEl)return;
@@ -3226,7 +3231,7 @@ function buildUpcoming(prefix){
   const up=mine.filter(a=>{const d=new Date(a.date+'T00:00:00');return d>=now&&d<=n7;}).sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time));
   const ts=dateKey(today.getFullYear(),today.getMonth(),today.getDate());
   if(!up.length){upEl.innerHTML='<p style="color:var(--text3);font-size:.76rem">Nenhuma sessão nos próximos 7 dias.</p>';return;}
-  upEl.innerHTML=up.map(a=>{const p=fichaById(a.patientId);const t=therapists.find(x=>x.id===(p&&p.therapistId));return'<div class="upcoming-item"><div class="upcoming-dot" style="background:'+(a.date===ts?'var(--teal)':'var(--blue)')+'"></div><div class="upcoming-info"><h5>'+(p?p.nome:'?')+'</h5><p>'+a.time+' · '+a.mode+(prefix==='admin'&&t?' · <span style="color:var(--text2);font-size:.72rem">'+t.nome+'</span>':'')+'</p></div><div class="upcoming-date">'+fmtDate(a.date)+'</div></div>';}).join('');
+  upEl.innerHTML=up.map(a=>{const p=fichaById(a.patientId);const t=therapists.find(x=>x.id===(p&&p.therapistId));return'<div class="upcoming-item"><div class="upcoming-dot" style="background:'+(a.date===ts?'var(--teal)':'var(--blue)')+'"></div><div class="upcoming-info"><h5>'+(p?escHtml(p.nome):'?')+'</h5><p>'+escHtml(a.time)+' · '+escHtml(a.mode)+(prefix==='admin'&&t?' · <span style="color:var(--text2);font-size:.72rem">'+escHtml(t.nome)+'</span>':'')+'</p></div><div class="upcoming-date">'+escHtml(fmtDate(a.date))+'</div></div>';}).join('');
 }
 function initCal(prefix){
   if(!calState[prefix].selected)calState[prefix].selected=dateKey(today.getFullYear(),today.getMonth(),today.getDate());
@@ -3282,16 +3287,16 @@ function renderDevHistoryList(p){
     const taStyle='display:'+(showView?'none':'block');
     const rowStyle='display:'+(showView?'none':'flex');
     const editBtn=done
-      ? '<button class="dev-edit-btn" id="dev-edit-btn-'+n+'" onclick="event.stopPropagation();enableDevEdit('+n+',\''+pid+'\')" title="Editar devolutiva" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:3px 8px;cursor:pointer;font-size:.75rem;color:var(--text3);margin-right:4px">✏️ Editar</button>'
+      ? '<button class="dev-edit-btn" id="dev-edit-btn-'+n+'" onclick="event.stopPropagation();enableDevEdit('+n+',\''+escJs(pid)+'\')" title="Editar devolutiva" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:3px 8px;cursor:pointer;font-size:.75rem;color:var(--text3);margin-right:4px">✏️ Editar</button>'
       : '';
     const saveBtn=done
-      ? '<button class="dev-save-btn" onclick="saveDev('+n+',\''+pid+'\')">Salvar</button>'
+      ? '<button class="dev-save-btn" onclick="saveDev('+n+',\''+escJs(pid)+'\')">Salvar</button>'
       : '';
     return '<div class="dev-history-item">'
       +'<div class="dev-history-header" onclick="toggleDev('+n+')">'
         +'<div class="dev-sessao-num '+(done?'':'empty')+'">'+n+'</div>'
         +'<div class="dev-sessao-info"><h5>Sessão '+n+' '+(done?'✓':'— pendente')+'</h5>'
-        +'<p>'+(apt?fmtDate(apt.date)+' às '+apt.time:(done?'Data não registrada':'Não realizada'))
+        +'<p>'+(apt?escHtml(fmtDate(apt.date))+' às '+escHtml(apt.time):(done?'Data não registrada':'Não realizada'))
         +(temDev?' · <span style="color:var(--teal)">Registrada ✓</span>':'')+(hasDr?' · <span style="color:var(--yellow)">rascunho não enviado</span>':'')+'</p></div>'
         +editBtn
         +'<span class="dev-sessao-arrow" id="dev-arrow-'+n+'">›</span>'
@@ -3299,7 +3304,7 @@ function renderDevHistoryList(p){
       +'<div class="dev-history-body" id="dev-body-'+n+'">'
         +viewHtml
         +'<textarea class="dev-textarea" id="dev-text-'+n+'" style="'+taStyle+'" '+(done?'':'disabled')
-        +' placeholder="'+(done?'Devolutiva da sessão '+n+'...':'Sessão não realizada.')+'" oninput="updateDevCount('+n+');devDraftPut(\''+pid+'\','+n+',this.value)">'+escHtml(txt)+'</textarea>'
+        +' placeholder="'+(done?'Devolutiva da sessão '+n+'...':'Sessão não realizada.')+'" oninput="updateDevCount('+n+');devDraftPut(\''+escJs(pid)+'\','+n+',this.value)">'+escHtml(txt)+'</textarea>'
         +'<div class="dev-save-row" id="dev-save-row-'+n+'" style="'+rowStyle+'">'
           +'<span class="dev-char-count" id="dev-count-'+n+'">'+txt.length+' caracteres</span>'
           +saveBtn
@@ -3347,7 +3352,7 @@ async function saveDev(n,pid){
 }
 
 // ══ RELATÓRIO ══
-function renderRelatorioList(scope){const _all=[...patients,...currentCasais.map(c=>fichaById(c.id)).filter(Boolean)];const list=scope==='t'&&currentTherapist?_all.filter(p=>p.therapistId===currentTherapist.id):_all;const el=document.getElementById('rel-list-'+scope);if(!el)return;if(!list.length){el.innerHTML='<div style="padding:18px;text-align:center;color:var(--text3);font-size:.8rem">Nenhum paciente.</div>';return;}el.innerHTML=list.map(p=>{const sc={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)',inativo:'#94a3b8'}[p.status]||'var(--yellow)';return'<div class="rel-patient-item" id="rpi-'+scope+'-'+p.id+'" onclick="renderRelatorio(\''+scope+'\',\''+p.id+'\')"><div class="rp-avatar">'+initials(p.nome)+'</div><div class="rp-info"><h5>'+p.nome+'</h5><p>'+p.tipo+' · <span style="color:'+sc+';font-weight:600">'+({espera:'⏳ Espera',andamento:'▶️ Em andamento',pausado:'⏸️ Pausado',finalizado:'✅ Finalizado',inativo:'💤 Inativo'}[p.status]||'Espera')+'</span></p></div><div class="rp-sessoes">'+p.sessoes+'/6</div></div>';}).join('');}
+function renderRelatorioList(scope){const _all=[...patients,...currentCasais.map(c=>fichaById(c.id)).filter(Boolean)];const list=scope==='t'&&currentTherapist?_all.filter(p=>p.therapistId===currentTherapist.id):_all;const el=document.getElementById('rel-list-'+scope);if(!el)return;if(!list.length){el.innerHTML='<div style="padding:18px;text-align:center;color:var(--text3);font-size:.8rem">Nenhum paciente.</div>';return;}el.innerHTML=list.map(p=>{const sc={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)',inativo:'#94a3b8'}[p.status]||'var(--yellow)';return'<div class="rel-patient-item" id="rpi-'+escHtml(scope)+'-'+escHtml(p.id)+'" onclick="renderRelatorio(\''+escJs(scope)+'\',\''+escJs(p.id)+'\')"><div class="rp-avatar">'+escHtml(initials(p.nome))+'</div><div class="rp-info"><h5>'+escHtml(p.nome)+'</h5><p>'+escHtml(p.tipo)+' · <span style="color:'+sc+';font-weight:600">'+(escHtml({espera:'⏳ Espera',andamento:'▶️ Em andamento',pausado:'⏸️ Pausado',finalizado:'✅ Finalizado',inativo:'💤 Inativo'}[p.status])||'Espera')+'</span></p></div><div class="rp-sessoes">'+escHtml(p.sessoes)+'/6</div></div>';}).join('');}
 
 
 async function setStatusT(pid, newStatus){
@@ -3407,39 +3412,39 @@ async function saveRelDev(pid,n){
 }
 
 function renderRelatorio(scope,pid){
-  document.querySelectorAll('[id^="rpi-'+scope+'-"]').forEach(el=>el.classList.remove('active'));const item=document.getElementById('rpi-'+scope+'-'+pid);if(item)item.classList.add('active');
+  document.querySelectorAll('[id^="rpi-'+escHtml(scope)+'-"]').forEach(el=>el.classList.remove('active'));const item=document.getElementById('rpi-'+scope+'-'+pid);if(item)item.classList.add('active');
   const p=fichaById(pid);if(!p)return;
   const t=therapists.find(x=>x.id===p.therapistId),pa=appointments.filter(a=>a.patientId===pid).sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time)),pct=Math.round((p.sessoes/6)*100),sl={espera:'⏳ Espera',andamento:'▶️ Em Andamento',pausado:'⏸️ Pausado',finalizado:'✅ Finalizado',inativo:'💤 Inativo'}[p.status]||p.status,sc={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)'}[p.status]||'var(--yellow)';
   const tlHTML=p.sessoes?Array.from({length:p.sessoes},(_,i)=>{
     const n=i+1,apt=pa[n-1],dv=(p.devolutivas&&p.devolutivas[n])||(n===p.sessoes?p.devolutiva:'')||'';
     const _dr=scope==='t'?devDraftGet(p.id,n):null,hasDr=_dr!==null&&_dr!==dv,dvTxt=hasDr?_dr:dv;
     const editBtn=scope==='t'
-      ?'<button data-pid="'+p.id+'" data-n="'+n+'" onclick="openRelDevEdit(this.dataset.pid,this.dataset.n)" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:2px 8px;cursor:pointer;font-size:.72rem;color:var(--text3);margin-left:auto;flex-shrink:0">✏️ Editar</button>'
+      ?'<button data-pid="'+escHtml(p.id)+'" data-n="'+n+'" onclick="openRelDevEdit(this.dataset.pid,this.dataset.n)" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:2px 8px;cursor:pointer;font-size:.72rem;color:var(--text3);margin-left:auto;flex-shrink:0">✏️ Editar</button>'
       :'';
     const dvDisplay=dv
-      ?'<div class="rel-tl-text" id="rel-dev-view-'+p.id+'-'+n+'"'+(hasDr?' style="display:none"':'')+'>'+escHtml(dv)+'</div>'
-      :'<div id="rel-dev-view-'+p.id+'-'+n+'" style="font-size:.74rem;color:var(--text3);font-style:italic'+(hasDr?';display:none':'')+'">Sem devolutiva.</div>';
-    const editForm='<div id="rel-dev-edit-'+p.id+'-'+n+'" style="display:'+(hasDr?'block':'none')+';margin-top:8px">'+(hasDr?'<div style="font-size:.7rem;color:var(--yellow);margin-bottom:4px">⚠️ Rascunho ainda não enviado. Toque em Salvar.</div>':'')
-      +'<textarea style="width:100%;min-height:80px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:10px;font-size:.82rem;color:var(--text);line-height:1.6;resize:vertical;box-sizing:border-box" id="rel-dev-ta-'+p.id+'-'+n+'" oninput="devDraftPut(\''+p.id+'\','+n+',this.value)" placeholder="Devolutiva da sessão '+n+'...">'+escHtml(dvTxt)+'</textarea>'
+      ?'<div class="rel-tl-text" id="rel-dev-view-'+escHtml(p.id)+'-'+n+'"'+(hasDr?' style="display:none"':'')+'>'+escHtml(dv)+'</div>'
+      :'<div id="rel-dev-view-'+escHtml(p.id)+'-'+n+'" style="font-size:.74rem;color:var(--text3);font-style:italic'+(hasDr?';display:none':'')+'">Sem devolutiva.</div>';
+    const editForm='<div id="rel-dev-edit-'+escHtml(p.id)+'-'+n+'" style="display:'+(hasDr?'block':'none')+';margin-top:8px">'+(hasDr?'<div style="font-size:.7rem;color:var(--yellow);margin-bottom:4px">⚠️ Rascunho ainda não enviado. Toque em Salvar.</div>':'')
+      +'<textarea style="width:100%;min-height:80px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:10px;font-size:.82rem;color:var(--text);line-height:1.6;resize:vertical;box-sizing:border-box" id="rel-dev-ta-'+escHtml(p.id)+'-'+n+'" oninput="devDraftPut(\''+escJs(p.id)+'\','+n+',this.value)" placeholder="Devolutiva da sessão '+n+'...">'+escHtml(dvTxt)+'</textarea>'
       +'<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">'
-      +'<button data-pid="'+p.id+'" data-n="'+n+'" onclick="cancelRelDevEdit(this.dataset.pid,this.dataset.n)" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:4px 12px;cursor:pointer;font-size:.78rem;color:var(--text3)">Cancelar</button>'
-      +'<button data-pid="'+p.id+'" data-n="'+n+'" onclick="saveRelDev(this.dataset.pid,this.dataset.n)" class="btn-primary" style="font-size:.78rem;padding:4px 14px">Salvar</button>'
+      +'<button data-pid="'+escHtml(p.id)+'" data-n="'+n+'" onclick="cancelRelDevEdit(this.dataset.pid,this.dataset.n)" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:4px 12px;cursor:pointer;font-size:.78rem;color:var(--text3)">Cancelar</button>'
+      +'<button data-pid="'+escHtml(p.id)+'" data-n="'+n+'" onclick="saveRelDev(this.dataset.pid,this.dataset.n)" class="btn-primary" style="font-size:.78rem;padding:4px 14px">Salvar</button>'
       +'</div></div>';
     return '<div class="rel-tl-item"><div class="rel-tl-dot">'+n+'</div><div class="rel-tl-body">'
       +'<div class="rel-tl-header" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
       +'<span class="rel-tl-title">Sessão '+n+'</span>'
-      +(apt?'<span class="rel-tl-date">'+fmtDate(apt.date)+' às '+apt.time+'</span>':'<span class="rel-tl-date" style="color:var(--text3)">Data não registrada</span>')
+      +(apt?'<span class="rel-tl-date">'+escHtml(fmtDate(apt.date))+' às '+escHtml(apt.time)+'</span>':'<span class="rel-tl-date" style="color:var(--text3)">Data não registrada</span>')
       +editBtn+'</div>'
       +dvDisplay+editForm
       +'</div></div>';
   }).join(''):'<p style="color:var(--text3);font-size:.78rem;font-style:italic">Nenhuma sessão.</p>';
   const content=document.getElementById('rel-content-'+scope);if(!content)return;
-  content.innerHTML='<div class="rel-card"><div class="rel-card-header"><div style="display:flex;align-items:center;gap:10px"><div style="width:36px;height:36px;border-radius:9px;background:var(--grad);display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:.8rem">'+initials(p.nome)+'</div><div><h4 style="font-size:.96rem">'+p.nome+'</h4><p style="font-size:.7rem;color:var(--text2);margin-top:1px">'+p.tipo+' · '+p.data+(t?' · '+t.nome:'')+'</p></div></div><button class="print-btn" onclick="window.print()">Imprimir</button></div>'
-  +'<div class="rel-card-body"><div class="rel-hero"><div class="rel-stat"><div class="rel-stat-val">'+p.sessoes+'</div><div class="rel-stat-lbl">Feitas</div></div><div class="rel-stat"><div class="rel-stat-val">'+(6-p.sessoes)+'</div><div class="rel-stat-lbl">Restam</div></div><div class="rel-stat"><div class="rel-stat-val">'+pa.length+'</div><div class="rel-stat-lbl">Agend.</div></div><div class="rel-stat"><div class="rel-stat-val" style="font-size:.9rem;color:'+sc+'">'+sl+'</div><div class="rel-stat-lbl">Status</div></div></div>'
+  content.innerHTML='<div class="rel-card"><div class="rel-card-header"><div style="display:flex;align-items:center;gap:10px"><div style="width:36px;height:36px;border-radius:9px;background:var(--grad);display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:.8rem">'+escHtml(initials(p.nome))+'</div><div><h4 style="font-size:.96rem">'+escHtml(p.nome)+'</h4><p style="font-size:.7rem;color:var(--text2);margin-top:1px">'+escHtml(p.tipo)+' · '+escHtml(p.data)+(t?' · '+escHtml(t.nome):'')+'</p></div></div><button class="print-btn" onclick="window.print()">Imprimir</button></div>'
+  +'<div class="rel-card-body"><div class="rel-hero"><div class="rel-stat"><div class="rel-stat-val">'+escHtml(p.sessoes)+'</div><div class="rel-stat-lbl">Feitas</div></div><div class="rel-stat"><div class="rel-stat-val">'+(escHtml(6-p.sessoes))+'</div><div class="rel-stat-lbl">Restam</div></div><div class="rel-stat"><div class="rel-stat-val">'+pa.length+'</div><div class="rel-stat-lbl">Agend.</div></div><div class="rel-stat"><div class="rel-stat-val" style="font-size:.9rem;color:'+sc+'">'+escHtml(sl)+'</div><div class="rel-stat-lbl">Status</div></div></div>'
   +'<div class="rel-progress-bar"><div class="rel-progress-fill" style="width:'+pct+'%'+(p.sessoes>=6?';background:var(--teal)':'')+'"></div></div><div class="rel-progress-label"><span>Progresso</span><span><strong style="color:var(--text)">'+pct+'%</strong></span></div></div></div>'
-  +(scope==='t'?'<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)"><div style="font-size:.72rem;color:var(--text3);margin-bottom:6px;font-weight:600">Alterar status:</div><div style="display:flex;gap:6px;flex-wrap:wrap">'+['espera','andamento','pausado','finalizado','inativo'].map(function(s){var lbl={espera:'⏳ Espera',andamento:'▶️ Em andamento',pausado:'⏸️ Pausado',finalizado:'✅ Finalizado',inativo:'💤 Inativo'}[s];var active=p.status===s;var c={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)',inativo:'#94a3b8'}[s];return '<button data-pid="'+p.id+'" data-s="'+s+'" onclick="setStatusT(this.dataset.pid,this.dataset.s)" style="padding:5px 12px;border-radius:50px;font-size:.74rem;cursor:pointer;border:1px solid '+(active?c:'var(--border2)')+';background:'+(active?c+'22':'var(--bg3)')+';color:'+(active?c:'var(--text3)')+';font-weight:'+(active?'600':'400')+'">'+lbl+'</button>';}).join('')+'</div></div></div>':'</div></div>')
-  +'<div class="rel-card"><div class="rel-card-header"><h4>Dados da Triagem</h4></div><div class="rel-card-body"><div class="rel-info-grid"><div class="rel-info-row"><span class="rel-info-key">Queixa</span><span class="rel-info-val">'+p.queixa+'</span></div><div class="rel-info-row"><span class="rel-info-key">Sintomas</span><span class="rel-info-val">'+((p.sintomas||[]).join(', ')||'—')+'</span></div><div class="rel-info-row"><span class="rel-info-key">Contato</span><span class="rel-info-val">'+p.tel+'</span></div><div class="rel-info-row"><span class="rel-info-key">Expectativa</span><span class="rel-info-val">'+(p.expectativa||'—')+'</span></div></div></div></div>'
-  +'<div class="rel-card"><div class="rel-card-header"><h4>Histórico de Sessões</h4><span style="font-size:.72rem;color:var(--text2)">'+p.sessoes+'/6</span></div><div class="rel-card-body"><div class="rel-timeline">'+tlHTML+'</div></div></div>';
+  +(scope==='t'?'<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)"><div style="font-size:.72rem;color:var(--text3);margin-bottom:6px;font-weight:600">Alterar status:</div><div style="display:flex;gap:6px;flex-wrap:wrap">'+['espera','andamento','pausado','finalizado','inativo'].map(function(s){var lbl={espera:'⏳ Espera',andamento:'▶️ Em andamento',pausado:'⏸️ Pausado',finalizado:'✅ Finalizado',inativo:'💤 Inativo'}[s];var active=p.status===s;var c={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)',inativo:'#94a3b8'}[s];return '<button data-pid="'+escHtml(p.id)+'" data-s="'+escHtml(s)+'" onclick="setStatusT(this.dataset.pid,this.dataset.s)" style="padding:5px 12px;border-radius:50px;font-size:.74rem;cursor:pointer;border:1px solid '+(active?escHtml(c):'var(--border2)')+';background:'+(active?escHtml(c)+'22':'var(--bg3)')+';color:'+(active?escHtml(c):'var(--text3)')+';font-weight:'+(active?'600':'400')+'">'+escHtml(lbl)+'</button>';}).join('')+'</div></div></div>':'</div></div>')
+  +'<div class="rel-card"><div class="rel-card-header"><h4>Dados da Triagem</h4></div><div class="rel-card-body"><div class="rel-info-grid"><div class="rel-info-row"><span class="rel-info-key">Queixa</span><span class="rel-info-val">'+escHtml(p.queixa)+'</span></div><div class="rel-info-row"><span class="rel-info-key">Sintomas</span><span class="rel-info-val">'+(escHtml((p.sintomas||[]).join(', '))||'—')+'</span></div><div class="rel-info-row"><span class="rel-info-key">Contato</span><span class="rel-info-val">'+escHtml(p.tel)+'</span></div><div class="rel-info-row"><span class="rel-info-key">Expectativa</span><span class="rel-info-val">'+(escHtml(p.expectativa)||'—')+'</span></div></div></div></div>'
+  +'<div class="rel-card"><div class="rel-card-header"><h4>Histórico de Sessões</h4><span style="font-size:.72rem;color:var(--text2)">'+escHtml(p.sessoes)+'/6</span></div><div class="rel-card-body"><div class="rel-timeline">'+tlHTML+'</div></div></div>';
 }
 
 // ══ CONFIGURAÇÕES & ACESSIBILIDADE ══
@@ -3619,7 +3624,7 @@ function renderRelatoriosAbertos(){
   const todos=_prLista().sort((a,b)=>b.falta.length-a.falta.length||a.nome.localeCompare(b.nome,'pt-BR'));
   const porT=new Map();todos.forEach(x=>{const o=porT.get(x.tid)||{nome:x.terapeuta,n:0};o.n++;porT.set(x.tid,o);});
   const atual=sel.value;
-  sel.innerHTML='<option value="">Todos os terapeutas</option>'+[...porT.entries()].sort((a,b)=>a[1].nome.localeCompare(b[1].nome,'pt-BR')).map(([k,o])=>'<option value="'+_mapaEsc(k)+'">'+_mapaEsc(o.nome)+' ('+o.n+')</option>').join('');
+  sel.innerHTML='<option value="">Todos os terapeutas</option>'+[...porT.entries()].sort((a,b)=>a[1].nome.localeCompare(b[1].nome,'pt-BR')).map(([k,o])=>'<option value="'+_mapaEsc(k)+'">'+_mapaEsc(o.nome)+' ('+escHtml(o.n)+')</option>').join('');
   sel.value=porT.has(atual)?atual:'';
   const lista=sel.value?todos.filter(x=>x.tid===sel.value):todos;
   const totalRel=todos.reduce((t,x)=>t+x.falta.length,0);
@@ -3629,7 +3634,7 @@ function renderRelatoriosAbertos(){
   document.getElementById('pr-titulo').textContent=(todos.length?'⚠️ ':'')+'Relatórios em aberto';
   kp.innerHTML='<div class="pr-kpi'+(todos.length?' red':'')+'"><b>'+todos.length+'</b><span>'+(todos.length===1?'paciente com relatório em aberto':'pacientes com relatórios em aberto')+' (de '+base+' com sessões realizadas)</span></div>'
     +'<div class="pr-kpi'+(totalRel?' red':'')+'"><b>'+totalRel+'</b><span>'+(totalRel===1?'relatório pendente no total':'relatórios pendentes no total')+'</span></div>'
-    +'<div class="pr-kpi"><b>'+porT.size+'</b><span>'+(porT.size===1?'terapeuta com pendências':'terapeutas com pendências')+'</span></div>';
+    +'<div class="pr-kpi"><b>'+escHtml(porT.size)+'</b><span>'+(porT.size===1?'terapeuta com pendências':'terapeutas com pendências')+'</span></div>';
   if(!todos.length){box.innerHTML='<div class="pr-ok">✅ Nenhum relatório em aberto. Todos os pacientes estão em dia.</div>';return;}
   box.innerHTML='<div class="pr-cab"><span>Paciente</span><span>Terapeuta</span><span>Sessões sem relatório</span></div>'
     +lista.map(x=>'<div class="pr-row" role="button" tabindex="0" onclick="abrirFichaAlerta(\''+_mapaEsc(x.id)+'\',\''+(x.casal?'fichas_casal':'fichas_triagem')+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click();}">'
@@ -3695,7 +3700,7 @@ function _avisoItemSessao(nome,a,hoje0){
   const ini=_avisoInicio(a),falta=ini?Math.ceil((ini-new Date())/60000):null;
   const perto=diff===0&&falta!==null&&falta<=AVISO_SESSAO_HORAS*60;
   const quando=perto?_avisoQuando(falta):(diff===0?'hoje':diff===1?'amanhã':'em 2 dias');
-  return{icon:'◻',cls:perto?'ni-yellow':'ni-blue',title:'Sessão '+quando+': '+escHtml(nome),desc:'Às '+escHtml(String(a.time).slice(0,5))+(a.mode?' — '+escHtml(a.mode):'')};
+  return{icon:'◻',cls:perto?'ni-yellow':'ni-blue',title:'Sessão '+quando+': '+nome,desc:'Às '+String(a.time).slice(0,5)+(a.mode?' — '+a.mode:'')}; // texto puro: o painel de notificações escapa ao imprimir
 }
 function _avisoSessoes(agora,horas){
   if(!currentTherapist)return[];
@@ -3762,7 +3767,7 @@ function buildNotifications(scope){
   if(scope==='t'&&currentTherapist){currentCasais.filter(c=>c.therapistId===currentTherapist.id).forEach(c=>{const _it=_avisoItemSessao((c.p1_nome||'?')+' & '+(c.p2_nome||'?'),_hjProxima(c.id),now);if(_it)notifs.push(_it);});}
   return notifs;
 }
-function renderNotifPanel(scope){const notifs=buildNotifications(scope),le=document.getElementById('notif-list-'+scope),de=document.getElementById('notif-dot-'+scope);if(!le||!de)return;if(!notifs.length){le.innerHTML='<div class="notif-empty">Tudo em dia.</div>';de.style.display='none';return;}le.innerHTML=notifs.map(n=>'<div class="notif-item"><div class="notif-icon '+n.cls+'">'+n.icon+'</div><div class="notif-content"><h5>'+n.title+'</h5><p>'+(n.desc||'')+(n.time?' <span style="color:var(--text3);font-size:.64rem">· '+n.time+'</span>':'')+'</p></div></div>').join('');de.textContent=notifs.length>9?'9+':notifs.length;de.style.display='flex';}
+function renderNotifPanel(scope){const notifs=buildNotifications(scope),le=document.getElementById('notif-list-'+scope),de=document.getElementById('notif-dot-'+scope);if(!le||!de)return;if(!notifs.length){le.innerHTML='<div class="notif-empty">Tudo em dia.</div>';de.style.display='none';return;}le.innerHTML=notifs.map(n=>'<div class="notif-item"><div class="notif-icon '+escHtml(n.cls)+'">'+escHtml(n.icon)+'</div><div class="notif-content"><h5>'+escHtml(n.title)+'</h5><p>'+(escHtml(n.desc)||'')+(n.time?' <span style="color:var(--text3);font-size:.64rem">· '+escHtml(n.time)+'</span>':'')+'</p></div></div>').join('');de.textContent=notifs.length>9?'9+':notifs.length;de.style.display='flex';}
 function toggleNotifPanel(scope){const p=document.getElementById('notif-panel-'+scope);const open=p.classList.contains('open');document.querySelectorAll('.notif-panel').forEach(x=>x.classList.remove('open'));if(!open){p.classList.add('open');renderNotifPanel(scope);}}
 function closeNotifPanel(scope){document.getElementById('notif-panel-'+scope).classList.remove('open');}
 
@@ -3809,15 +3814,15 @@ function renderContratosList(){
     const temSignP=!!c.assinatura_paciente,temSignT=!!c.assinatura_terapeuta;
     return'<div style="background:var(--bg2);border:1px solid var(--border2);border-radius:12px;padding:14px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">'
       +'<div style="flex:1;min-width:180px">'
-      +'<div style="font-size:.86rem;font-weight:600;color:var(--text)">'+(c.nome_paciente||'—')+'</div>'
-      +'<div style="font-size:.72rem;color:var(--text3);margin-top:2px">'+(c.nome_terapeuta||'—')+' · '+dataFmt+'</div>'
+      +'<div style="font-size:.86rem;font-weight:600;color:var(--text)">'+(escHtml(c.nome_paciente)||'—')+'</div>'
+      +'<div style="font-size:.72rem;color:var(--text3);margin-top:2px">'+(escHtml(c.nome_terapeuta)||'—')+' · '+escHtml(dataFmt)+'</div>'
       +'<div style="display:flex;gap:6px;margin-top:6px">'
       +'<span style="font-size:.64rem;padding:2px 8px;border-radius:50px;background:'+(temSignP?'rgba(45,212,170,.12)':'rgba(90,106,138,.1)')+';border:1px solid '+(temSignP?'rgba(45,212,170,.3)':'var(--border2)')+';color:'+(temSignP?'var(--teal)':'var(--text3)')+'">✍ Paciente '+(temSignP?'✓':'pendente')+'</span>'
       +'<span style="font-size:.64rem;padding:2px 8px;border-radius:50px;background:'+(temSignT?'rgba(45,212,170,.12)':'rgba(90,106,138,.1)')+';border:1px solid '+(temSignT?'rgba(45,212,170,.3)':'var(--border2)')+';color:'+(temSignT?'var(--teal)':'var(--text3)')+'">✍ Terapeuta '+(temSignT?'✓':'pendente')+'</span>'
       +'</div></div>'
       +'<div style="display:flex;gap:8px;flex-shrink:0">'
-      +'<button class="btn-secondary" style="font-size:.74rem;padding:6px 14px" onclick="exportContratoPDF(\''+c.id+'\')">⬇ PDF</button>'
-      +'<button class="link-btn" style="color:var(--red);font-size:.74rem" onclick="deletarContrato(\''+c.id+'\')">Apagar</button>'
+      +'<button class="btn-secondary" style="font-size:.74rem;padding:6px 14px" onclick="exportContratoPDF(\''+escJs(c.id)+'\')">⬇ PDF</button>'
+      +'<button class="link-btn" style="color:var(--red);font-size:.74rem" onclick="deletarContrato(\''+escJs(c.id)+'\')">Apagar</button>'
       +'</div></div>';
   }).join('');
 }
@@ -3846,8 +3851,8 @@ async function deletarContrato(id){
 function exportContratoPDF(id){
   const c=contratos.find(x=>x.id===id);if(!c){showToast('Contrato não encontrado.');return;}
   const df=c.data_inicio?c.data_inicio.split('-').reverse().join('/'):'___/___/______';
-  const signPHTML=c.assinatura_paciente?'<img src="'+c.assinatura_paciente+'" style="max-width:220px;max-height:80px;display:block;margin:0 auto">':'<div style="height:60px"></div>';
-  const signTHTML=c.assinatura_terapeuta?'<img src="'+c.assinatura_terapeuta+'" style="max-width:220px;max-height:80px;display:block;margin:0 auto">':'<div style="height:60px"></div>';
+  const signPHTML=c.assinatura_paciente?'<img src="'+escHtml(c.assinatura_paciente)+'" style="max-width:220px;max-height:80px;display:block;margin:0 auto">':'<div style="height:60px"></div>';
+  const signTHTML=c.assinatura_terapeuta?'<img src="'+escHtml(c.assinatura_terapeuta)+'" style="max-width:220px;max-height:80px;display:block;margin:0 auto">':'<div style="height:60px"></div>';
   gerarPDFContrato({nome_paciente:c.nome_paciente,nome_terapeuta:c.nome_terapeuta,df,valor:c.valor,tel:c.tel,email:c.email,signPHTML,signTHTML});
 }
 function exportContractPDF(scope){
@@ -3859,18 +3864,18 @@ function exportContractPDF(scope){
   const tel=document.getElementById(pfx+'-tel')?.value||'—';
   const email=document.getElementById(pfx+'-email')?.value||'—';
   const df=data?data.split('-').reverse().join('/'):'___/___/______';
-  const signPHTML=isCanvasEmpty(pfx+'-sign-canvas')?'<div style="height:60px"></div>':'<img src="'+getCanvasDataURL(pfx+'-sign-canvas')+'" style="max-width:220px;max-height:80px;display:block;margin:0 auto">';
-  const signTHTML=isCanvasEmpty(pfx+'-sign-canvas-t')?'<div style="height:60px"></div>':'<img src="'+getCanvasDataURL(pfx+'-sign-canvas-t')+'" style="max-width:220px;max-height:80px;display:block;margin:0 auto">';
+  const signPHTML=isCanvasEmpty(pfx+'-sign-canvas')?'<div style="height:60px"></div>':'<img src="'+escHtml(getCanvasDataURL(pfx+'-sign-canvas'))+'" style="max-width:220px;max-height:80px;display:block;margin:0 auto">';
+  const signTHTML=isCanvasEmpty(pfx+'-sign-canvas-t')?'<div style="height:60px"></div>':'<img src="'+escHtml(getCanvasDataURL(pfx+'-sign-canvas-t'))+'" style="max-width:220px;max-height:80px;display:block;margin:0 auto">';
   const st=scope==='admin'?terapeuta:(document.getElementById('tc-sign-terapeuta')?.textContent||'Terapeuta');
   gerarPDFContrato({nome_paciente:nome,nome_terapeuta:st,df,valor,tel,email,signPHTML,signTHTML});
 }
 function gerarPDFContrato({nome_paciente,nome_terapeuta,df,valor,tel,email,signPHTML,signTHTML}){
   const html='<!DOCTYPE html><html><head><meta charset="UTF-8"><style>body{font-family:Georgia,serif;color:#1a1a2e;padding:40px 60px;font-size:13px}.logo-line{width:40px;height:3px;background:linear-gradient(90deg,#4f8ef7,#2dd4aa);margin:0 auto 14px;border-radius:2px}h1{text-align:center;font-size:18px;margin-bottom:4px}.sub{text-align:center;font-size:11px;color:#555;margin-bottom:2px}.sub2{text-align:center;font-size:10px;color:#4f8ef7;font-style:italic;margin-bottom:20px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0;padding:14px;background:#f8fafc;border:1px solid #e0e8f0;border-radius:6px}.field label{font-size:9px;font-weight:700;text-transform:uppercase;color:#888;display:block;margin-bottom:3px}.field span{font-size:12px;font-weight:600;color:#1a1a2e;border-bottom:1px solid #cdd5e0;display:block;padding-bottom:4px}h3{font-size:12px;font-weight:700;margin:16px 0 5px;padding-left:8px;border-left:3px solid #4f8ef7}p{font-size:12px;color:#444;margin-left:8px}.sign-area{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:40px}.sign-block{text-align:center}.sign-line{border-bottom:1.5px solid #1a1a2e;margin-bottom:8px;min-height:80px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px}.sign-label{font-size:11px;color:#666;margin-top:6px}.footer{margin-top:32px;text-align:center;font-size:9px;color:#aaa;border-top:1px solid #e0e8f0;padding-top:12px}</style></head><body>'
     +'<div class="logo-line"></div><h1>Contrato de Prestação de Serviços Terapêuticos</h1><p class="sub">Projeto Social Transformar</p><p class="sub2">Abordagem Cristã</p>'
-    +'<div class="fields"><div class="field"><label>Paciente</label><span>'+nome_paciente+'</span></div><div class="field"><label>Terapeuta</label><span>'+nome_terapeuta+'</span></div><div class="field"><label>Data de Início</label><span>'+df+'</span></div><div class="field"><label>Valor por Sessão</label><span>R$ '+valor+'</span></div><div class="field"><label>Telefone</label><span>'+tel+'</span></div><div class="field"><label>E-mail</label><span>'+email+'</span></div></div>'
+    +'<div class="fields"><div class="field"><label>Paciente</label><span>'+escHtml(nome_paciente)+'</span></div><div class="field"><label>Terapeuta</label><span>'+escHtml(nome_terapeuta)+'</span></div><div class="field"><label>Data de Início</label><span>'+escHtml(df)+'</span></div><div class="field"><label>Valor por Sessão</label><span>R$ '+escHtml(valor)+'</span></div><div class="field"><label>Telefone</label><span>'+escHtml(tel)+'</span></div><div class="field"><label>E-mail</label><span>'+escHtml(email)+'</span></div></div>'
     +'<h3>1. Objeto</h3><p>6 sessões individuais de 50 minutos.</p><h3>2. Cancelamento</h3><p>Comunicar com no mínimo 24h de antecedência.</p><h3>3. Sigilo</h3><p>Sigilo absoluto conforme o Código de Ética Profissional.</p>'
-    +'<div class="sign-area"><div class="sign-block"><div class="sign-line">'+signPHTML+'</div><div class="sign-label">Paciente / Responsável</div></div><div class="sign-block"><div class="sign-line">'+signTHTML+'</div><div class="sign-label">'+nome_terapeuta+'</div></div></div>'
-    +'<div class="footer">Projeto Social Transformar · Abordagem Cristã · '+new Date().toLocaleDateString('pt-BR')+'</div></body></html>';
+    +'<div class="sign-area"><div class="sign-block"><div class="sign-line">'+signPHTML+'</div><div class="sign-label">Paciente / Responsável</div></div><div class="sign-block"><div class="sign-line">'+signTHTML+'</div><div class="sign-label">'+escHtml(nome_terapeuta)+'</div></div></div>'
+    +'<div class="footer">Projeto Social Transformar · Abordagem Cristã · '+escHtml(new Date().toLocaleDateString('pt-BR'))+'</div></body></html>';
   const win=window.open('','_blank');if(!win){showToast('Permita pop-ups.');return;}win.document.write(html);win.document.close();win.onload=()=>win.print();
 }
 
@@ -3911,12 +3916,12 @@ function buildDispWeekdays() {
     row.innerHTML = `
       <div style="display:flex;align-items:center;padding:12px 14px;gap:12px;cursor:pointer" onclick="toggleDispDay(${d})">
         <div style="width:36px;height:36px;border-radius:50%;background:${isActive?'rgba(45,212,170,.15)':'var(--bg4)'};border:1.5px solid ${isActive?'rgba(45,212,170,.4)':'var(--border2)'};display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:700;color:${isActive?'var(--teal)':'var(--text3)'};flex-shrink:0;transition:all .2s">
-          ${WEEKDAYS[d].substring(0,3).toUpperCase()}
+          ${escHtml(WEEKDAYS[d].substring(0,3).toUpperCase())}
         </div>
         <div style="flex:1">
-          <div style="font-size:.84rem;font-weight:600;color:${isActive?'var(--text)':'var(--text3)'}">${WEEKDAYS[d]}</div>
+          <div style="font-size:.84rem;font-weight:600;color:${isActive?'var(--text)':'var(--text3)'}">${escHtml(WEEKDAYS[d])}</div>
           <div style="font-size:.7rem;color:${isActive?'var(--teal)':'var(--text3)'}">
-            ${isActive ? slots.map(s=>s.ini+' – '+s.fim).join(' · ') : 'Indisponível'}
+            ${isActive ? escHtml(slots.map(s=>s.ini+' – '+s.fim).join(' · ')) : 'Indisponível'}
           </div>
         </div>
         <div style="font-size:.72rem;padding:3px 10px;border-radius:50px;background:${isActive?'rgba(45,212,170,.12)':'rgba(90,106,138,.1)'};color:${isActive?'var(--teal)':'var(--text3)'};border:1px solid ${isActive?'rgba(45,212,170,.25)':'var(--border2)'}">
@@ -3940,10 +3945,10 @@ function renderDispSlots(d) {
   el.innerHTML = slots.map((s, i) => `
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;background:var(--bg4);border-radius:8px;padding:8px 10px">
       <span style="font-size:.74rem;color:var(--text3);white-space:nowrap">das</span>
-      <input type="time" value="${s.ini}" oninput="updateDispSlot(${d},${i},'ini',this.value)"
+      <input type="time" value="${escHtml(s.ini)}" oninput="updateDispSlot(${d},${i},'ini',this.value)"
         style="flex:1;background:var(--bg2);border:1px solid var(--border2);color:var(--text);border-radius:6px;padding:5px 8px;font-size:.82rem;outline:none">
       <span style="font-size:.74rem;color:var(--text3);white-space:nowrap">às</span>
-      <input type="time" value="${s.fim}" oninput="updateDispSlot(${d},${i},'fim',this.value)"
+      <input type="time" value="${escHtml(s.fim)}" oninput="updateDispSlot(${d},${i},'fim',this.value)"
         style="flex:1;background:var(--bg2);border:1px solid var(--border2);color:var(--text);border-radius:6px;padding:5px 8px;font-size:.82rem;outline:none">
       <button onclick="removeDispSlot(${d},${i})" style="background:rgba(245,101,101,.12);border:1px solid rgba(245,101,101,.25);color:var(--red);border-radius:6px;padding:4px 8px;font-size:.8rem;cursor:pointer;flex-shrink:0">✕</button>
     </div>`).join('');
@@ -4037,11 +4042,11 @@ function filterAgendaTerapeutas(q) {
   list.innerHTML = allOption + filtered.map(t => {
     const qtd = patients.filter(p => p.therapistId === t.id && p.status !== 'finalizado' && p.status !== 'inativo').length;
     const temDisp = t.disponibilidade && Object.values(t.disponibilidade).some(s=>Array.isArray(s)&&s.length>0);
-    return '<div onclick="selectAgendaTerapeuta(\'' + t.id + '\',\'' + t.nome.replace(/'/g,"\\'") + '\')" '
+    return '<div onclick="selectAgendaTerapeuta(\'' + escJs(t.id) + '\',\'' + escJs(t.nome) + '\')" '
       + 'style="padding:10px 14px;cursor:pointer;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border);transition:background .15s" '
       + 'onmouseover="this.style.background=\'var(--bg3)\'" onmouseout="this.style.background=\'\'">'
       + tAvatarHTML(t, 30, 7)
-      + '<div style="flex:1;min-width:0"><div style="font-size:.82rem;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + t.nome + '</div>'
+      + '<div style="flex:1;min-width:0"><div style="font-size:.82rem;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + escHtml(t.nome) + '</div>'
       + '<div style="font-size:.7rem;color:var(--text3)">' + qtd + ' paciente(s)'
       + (temDisp ? ' · <span style="color:var(--teal)">● disponível</span>' : '') + '</div></div></div>';
   }).join('');
@@ -4065,15 +4070,15 @@ function selectAgendaTerapeuta(tid, nome) {
       const hoje = new Date(); hoje.setHours(0,0,0,0);
       const disp = t.disponibilidade || {};
       const diasComSlots = Object.entries(disp).filter(([d,slots])=>Array.isArray(slots)&&slots.length>0);
-      let info = '<strong>' + t.nome + '</strong>';
+      let info = '<strong>' + escHtml(t.nome) + '</strong>';
       if (diasComSlots.length) {
         info += '<div style="margin-top:6px;display:flex;flex-direction:column;gap:3px">';
         const wd=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
         diasComSlots.sort((a,b)=>+a[0]-+b[0]).forEach(([d,slots])=>{
-          info += '<span style="font-size:.72rem">📅 <b>'+wd[+d]+'</b>: '+slots.map(s=>s.ini+'–'+s.fim).join(', ')+'</span>';
+          info += '<span style="font-size:.72rem">📅 <b>'+escHtml(wd[+d])+'</b>: '+escHtml(slots.map(s=>s.ini+'–'+s.fim).join(', '))+'</span>';
         });
         info += '</div>';
-        if (t.disp_obs) info += '<div style="margin-top:4px;font-size:.7rem;color:var(--text2)">'+t.disp_obs+'</div>';
+        if (t.disp_obs) info += '<div style="margin-top:4px;font-size:.7rem;color:var(--text2)">'+escHtml(t.disp_obs)+'</div>';
       } else {
         info += ' — Sem disponibilidade cadastrada';
       }
@@ -4122,7 +4127,7 @@ buildCal = function(prefix) {
   const terapeutaSel = tid ? therapists.find(x => x.id === tid) : null;
   const dispDias = terapeutaSel && terapeutaSel.disponibilidade ? terapeutaSel.disponibilidade : {};
   gridEl.innerHTML = '';
-  for (let i = 0; i < fd; i++) { const c = document.createElement('div'); c.className = 'cal-day other-month'; c.innerHTML = '<div class="day-num">' + (dp-fd+1+i) + '</div>'; gridEl.appendChild(c); }
+  for (let i = 0; i < fd; i++) { const c = document.createElement('div'); c.className = 'cal-day other-month'; c.innerHTML = '<div class="day-num">' + (escHtml(dp-fd+1+i)) + '</div>'; gridEl.appendChild(c); }
   for (let d = 1; d <= dm; d++) {
     const ds = dateKey(year, month, d), c = document.createElement('div');
     const isDisp = !!dispDias[ds];
@@ -4132,8 +4137,8 @@ buildCal = function(prefix) {
     const dispBadge = isDisp ? '<div style="position:absolute;top:3px;right:4px;width:7px;height:7px;border-radius:50%;background:rgba(45,212,170,.8)" title="Disponível"></div>' : '';
     c.style.position = 'relative';
     c.innerHTML = '<div class="day-num">' + d + '</div><div class="day-events">'
-      + apts.slice(0,2).map(a => { const p = patients.find(x => x.id === a.patientId); return '<div class="day-event-pill ' + pColor(a.patientId) + '">' + a.time + ' ' + (p ? p.nome.split(' ')[0] : '?') + '</div>'; }).join('')
-      + (apts.length>2 ? '<div class="more-badge">+' + (apts.length-2) + '</div>' : '')
+      + apts.slice(0,2).map(a => { const p = patients.find(x => x.id === a.patientId); return '<div class="day-event-pill ' + escHtml(pColor(a.patientId)) + '">' + escHtml(a.time) + ' ' + (p ? escHtml(p.nome.split(' ')[0]) : '?') + '</div>'; }).join('')
+      + (apts.length>2 ? '<div class="more-badge">+' + (escHtml(apts.length-2)) + '</div>' : '')
       + '</div>' + dispBadge;
     c.addEventListener('click', () => selectDay('admin', ds));
     gridEl.appendChild(c);
@@ -4170,15 +4175,15 @@ function openModalCasal(c){
   const t=therapists.find(x=>x.id===c.therapistId);
   const info=`
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px">
-      <div><strong>Parceiro 1</strong><br>${c.p1_nome||'—'} (${c.p1_idade||'—'} anos)<br>${c.p1_profissao||'—'}<br>${c.p1_telefone||'—'}</div>
-      <div><strong>Parceiro 2</strong><br>${c.p2_nome||'—'} (${c.p2_idade||'—'} anos)<br>${c.p2_profissao||'—'}<br>${c.p2_telefone||'—'}</div>
-      <div><strong>Tempo juntos</strong><br>${c.tempo_juntos||'—'}</div>
-      <div><strong>Filhos</strong><br>${c.filhos||'—'}</div>
-      <div style="grid-column:1/-1"><strong>Local</strong><br>${c.cidade||'—'}${c.estado?' - '+c.estado:''}</div>
-      <div style="grid-column:1/-1"><strong>Motivação</strong><br>${c.motivacao||'—'}</div>
-      <div style="grid-column:1/-1"><strong>Expectativas</strong><br>${c.expectativas||'—'}</div>
-      <div><strong>Terapeuta</strong><br>${t?t.nome:'Não atribuído'}</div>
-      <div><strong>Status</strong><br>${c.status||'espera'}</div>
+      <div><strong>Parceiro 1</strong><br>${escHtml(c.p1_nome)||'—'} (${escHtml(c.p1_idade)||'—'} anos)<br>${escHtml(c.p1_profissao)||'—'}<br>${escHtml(c.p1_telefone)||'—'}</div>
+      <div><strong>Parceiro 2</strong><br>${escHtml(c.p2_nome)||'—'} (${escHtml(c.p2_idade)||'—'} anos)<br>${escHtml(c.p2_profissao)||'—'}<br>${escHtml(c.p2_telefone)||'—'}</div>
+      <div><strong>Tempo juntos</strong><br>${escHtml(c.tempo_juntos)||'—'}</div>
+      <div><strong>Filhos</strong><br>${escHtml(c.filhos)||'—'}</div>
+      <div style="grid-column:1/-1"><strong>Local</strong><br>${escHtml(c.cidade)||'—'}${c.estado?' - '+escHtml(c.estado):''}</div>
+      <div style="grid-column:1/-1"><strong>Motivação</strong><br>${escHtml(c.motivacao)||'—'}</div>
+      <div style="grid-column:1/-1"><strong>Expectativas</strong><br>${escHtml(c.expectativas)||'—'}</div>
+      <div><strong>Terapeuta</strong><br>${t?escHtml(t.nome):'Não atribuído'}</div>
+      <div><strong>Status</strong><br>${escHtml(c.status)||'espera'}</div>
     </div>`;
   // inject into modal if has a content area
   const existing=document.getElementById('mc-content');
@@ -4189,9 +4194,9 @@ function populateAssignPatientList(q){
   const el=document.getElementById('assign-patient-list');
   const f=q.toLowerCase();
   const list=patients.filter(p=>!f||p.nome.toLowerCase().includes(f)||p.queixa.toLowerCase().includes(f)).slice(0,30);
-  el.innerHTML=list.length?list.map(p=>`<div style="padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--border)" onclick="selectAssignPatient('${p.id}','${p.nome.replace(/'/g,"\'")}')">
-    <div style="font-size:.85rem;font-weight:600">${p.nome}</div>
-    <div style="font-size:.75rem;color:var(--text2)">${p.tipo} · ${p.status}</div>
+  el.innerHTML=list.length?list.map(p=>`<div style="padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--border)" onclick="selectAssignPatient('${escJs(p.id)}','${escJs(p.nome)}')">
+    <div style="font-size:.85rem;font-weight:600">${escHtml(p.nome)}</div>
+    <div style="font-size:.75rem;color:var(--text2)">${escHtml(p.tipo)} · ${escHtml(p.status)}</div>
   </div>`).join(''):'<div style="padding:12px;color:var(--text2);font-size:.82rem">Nenhum encontrado</div>';
 }
 function populateAssignTherapistList(q){
@@ -4206,15 +4211,15 @@ function populateAssignTherapistList(q){
     if(bloqueado){
       return `<div style="padding:9px 12px;border-bottom:1px solid var(--border);opacity:.45;cursor:not-allowed;user-select:none;background:rgba(220,38,38,.04);display:flex;align-items:center;justify-content:space-between">
         <div>
-          <div style="font-size:.85rem;font-weight:600">${t.nome}</div>
-          <div style="font-size:.75rem;color:var(--text2)">${t.esp||normalizeCategorias(t.categorias)[0]||''}</div>
+          <div style="font-size:.85rem;font-weight:600">${escHtml(t.nome)}</div>
+          <div style="font-size:.75rem;color:var(--text2)">${escHtml(t.esp)||escHtml(normalizeCategorias(t.categorias)[0])||''}</div>
         </div>
         <span style="font-size:.65rem;background:rgba(220,38,38,.12);color:var(--red);border-radius:50px;padding:2px 8px;border:1px solid rgba(220,38,38,.25);white-space:nowrap">🔒 Bloqueado</span>
       </div>`;
     }
-    return `<div style="padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--border)" onclick="selectAssignTherapist('${t.id}','${t.nome.replace(/'/g,"\'")}')">
-      <div style="font-size:.85rem;font-weight:600">${t.nome}</div>
-      <div style="font-size:.75rem;color:var(--text2)">${t.esp||normalizeCategorias(t.categorias)[0]||''}</div>
+    return `<div style="padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--border)" onclick="selectAssignTherapist('${escJs(t.id)}','${escJs(t.nome)}')">
+      <div style="font-size:.85rem;font-weight:600">${escHtml(t.nome)}</div>
+      <div style="font-size:.75rem;color:var(--text2)">${escHtml(t.esp)||escHtml(normalizeCategorias(t.categorias)[0])||''}</div>
     </div>`;
   }).join(''):'<div style="padding:12px;color:var(--text2);font-size:.82rem">Nenhum terapeuta</div>';
 }
