@@ -1158,6 +1158,16 @@ button.ent-col:active{scale:1}
   </div>
   <div id="pr-lista-modal"></div>
 </div></div>
+<div class="modal-overlay" id="modal-datas-sessao" onclick="if(event.target===this)_dsCancelar()"><div class="modal" style="max-width:460px">
+  <div class="modal-header"><h3 id="ds-titulo">Data da sessão</h3><button class="modal-close" aria-label="Fechar" onclick="_dsCancelar()">✕</button></div>
+  <div class="modal-body">
+    <p id="ds-intro" style="font-size:.78rem;color:var(--text2);margin-bottom:12px;line-height:1.5"></p>
+    <div id="ds-linhas"></div>
+    <div id="ds-erro" role="alert" style="display:none;color:var(--red);font-size:.76rem;margin:8px 0;line-height:1.4"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button type="button" class="btn-secondary" onclick="_dsCancelar()">Cancelar</button><button type="button" class="btn-primary" id="ds-ok" onclick="_dsConfirmar()">Confirmar</button></div>
+  </div>
+</div></div>
+
 <div class="modal-overlay" id="modal-dev-history" onclick="if(event.target===this)closeOverlay('modal-dev-history')"><div class="modal">
   <div class="modal-header"><h3 id="dev-history-title">Devolutivas</h3><button class="modal-close" onclick="closeOverlay('modal-dev-history')">✕</button></div>
   <div class="modal-body"><p style="font-size:.76rem;color:var(--text2);margin-bottom:12px">Clique em uma sessão para expandir.</p><div id="dev-history-list"></div></div>
@@ -1381,7 +1391,7 @@ function mapPatient(r){
   let sintomas=[];try{sintomas=typeof r.sintomas==='string'?JSON.parse(r.sintomas):(r.sintomas||[]);}catch(e){sintomas=[];}
   let devolutivas={};try{devolutivas=typeof r.devolutivas==='string'?JSON.parse(r.devolutivas):(r.devolutivas||{});}catch(e){devolutivas={};}
   const sm={'pendente':'espera','obs':'espera','imprevisto':'pausado','espera':'espera','andamento':'andamento','pausado':'pausado','finalizado':'finalizado','inativo':'inativo'};
-  return{id:r.id,tipo:r.tipo||'Adulto',nome:r.nome||'—',nasc:r.nasc||'',cpf:r.cpf||'',tel:r.tel||'',email:r.email||'',sexo:r.sexo||'',ecivil:r.ecivil||'',cidade:r.cidade||'',estado:r.estado||'',queixa:r.queixa||'',terapia:r.terapia||'',med:r.med||'',sintomas,religiao:r.religiao||'',renda:r.renda||'',auxilio:r.auxilio||'',motivacao:r.motivacao||'',expectativa:r.expectativa||'',dias:r.dias||'',periodo:r.periodo||'',preferenciaT:r.preferenciaT||'',horarioPreferido:r.horarioPreferido||'',escola:r.escola||'',resp:r.resp||'',parent:r.parent||'',hist:r.hist||'',reside:r.reside||'',data:r.created_at?new Date(r.created_at).toLocaleDateString('pt-BR'):'',status:sm[r.status]||'andamento',sessoes:parseInt(r.sessoes,10)||0,devolutiva:r.devolutiva||'',obs:r.obs||'',therapistId:r.therapistId||null,devolutivas,alertaVisto:r.alerta_visto_em||'',assinatura_consentimento:r.assinatura_consentimento||null};
+  return{id:r.id,tipo:r.tipo||'Adulto',nome:r.nome||'—',nasc:r.nasc||'',cpf:r.cpf||'',tel:r.tel||'',email:r.email||'',sexo:r.sexo||'',ecivil:r.ecivil||'',cidade:r.cidade||'',estado:r.estado||'',queixa:r.queixa||'',terapia:r.terapia||'',med:r.med||'',sintomas,religiao:r.religiao||'',renda:r.renda||'',auxilio:r.auxilio||'',motivacao:r.motivacao||'',expectativa:r.expectativa||'',dias:r.dias||'',periodo:r.periodo||'',preferenciaT:r.preferenciaT||'',horarioPreferido:r.horarioPreferido||'',escola:r.escola||'',resp:r.resp||'',parent:r.parent||'',hist:r.hist||'',reside:r.reside||'',data:r.created_at?new Date(r.created_at).toLocaleDateString('pt-BR'):'',status:sm[r.status]||'andamento',sessoes:parseInt(r.sessoes,10)||0,devolutiva:r.devolutiva||'',obs:r.obs||'',therapistId:r.therapistId||null,devolutivas,sessoes_datas:(()=>{let d=r.sessoes_datas;if(typeof d==='string'){try{d=JSON.parse(d);}catch(e){d=null;}}return d&&typeof d==='object'&&!Array.isArray(d)?d:{};})(),alertaVisto:r.alerta_visto_em||'',assinatura_consentimento:r.assinatura_consentimento||null};
 }
 
 let _patientsPage=0,_hasMorePatients=false;
@@ -3027,6 +3037,7 @@ function findFicha(id){
   if(c){
     // normaliza campos que vêm crus do banco (sem passar por mapPatient)
     if(typeof c.devolutivas==='string'){try{c.devolutivas=JSON.parse(c.devolutivas||'{}');}catch(e){c.devolutivas={};}}
+    if(typeof c.sessoes_datas==='string'){try{c.sessoes_datas=JSON.parse(c.sessoes_datas||'{}');}catch(e){c.sessoes_datas={};}}
     if(!c.devolutivas||typeof c.devolutivas!=='object')c.devolutivas={};
     if(typeof c.sessoes!=='number')c.sessoes=parseInt(c.sessoes)||0;
     if(!c.status)c.status='espera';
@@ -3078,7 +3089,7 @@ function renderTherapistCards(){
   if(!mine.length){c.innerHTML='<div class="empty-state"><div class="es-icon">◎</div><p>Nenhum paciente atribuído ainda.</p></div>';return;}
   // Ativos primeiro, finalizados por último
   const sorted=[...mine.filter(p=>p.status!=='finalizado'&&p.status!=='inativo'),...mine.filter(p=>p.status==='finalizado'),...mine.filter(p=>p.status==='inativo')];
-  c.innerHTML=sorted.map(p=>{
+  c.innerHTML=_sdBanner(sorted)+sorted.map(p=>{
     const pct=Math.round((p.sessoes/6)*100),ic={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)',inativo:'#94a3b8'}[p.status]||'var(--yellow)',bc={espera:'ay',andamento:'ab',pausado:'ar',finalizado:'ag',inativo:'ai'};
     const btns=['espera','andamento','pausado','finalizado','inativo'].map(s=>'<button class="sbt'+(p.status===s?' '+escHtml(bc[s]):'')+'" title="'+(s==='espera'?'⏳ Espera':s==='andamento'?'▶️ Em andamento':s==='pausado'?'⏸️ Pausado':s==='finalizado'?'✅ Finalizado':'💤 Inativo')+'" onclick="setStatus(\''+escJs(p.id)+'\',\''+escJs(s)+'\')">'+(s==='espera'?'⏳':s==='andamento'?'▶️':s==='pausado'?'⏸️':s==='finalizado'?'✅':'💤')+'</button>').join('');
     const next=_hjProxima(p.id);
@@ -3087,6 +3098,7 @@ function renderTherapistCards(){
     +'<div class="pcb"><div class="sess-row"><span class="sess-lbl">Sessões</span><span class="sess-cnt">'+escHtml(p.sessoes)+'/6</span></div>'
     +'<div class="pbar"><div class="pfill" style="width:'+pct+'%'+(p.sessoes>=6?';background:var(--teal)':'')+'"></div></div>'
     +'<div class="sess-controls"><button class="sess-btn" onclick="changeSessoes(\''+escJs(p.id)+'\',-1)" '+(p.sessoes<=0?'disabled':'')+'>−</button><div class="sess-dots">'+dots+'</div><button class="sess-btn" onclick="changeSessoes(\''+escJs(p.id)+'\',1)" '+(p.sessoes>=6?'disabled':'')+'>+</button></div>'
+    +_sdCardHtml(p)
     +(p.sessoes>=6?'<div style="font-size:.7rem;color:var(--teal);font-weight:600;margin-bottom:9px;text-align:center">Contrato concluído</div>':'')
     +(next?'<div style="font-size:.7rem;color:var(--blue);margin-bottom:9px">Próxima: '+escHtml(fmtDate(next.date))+' às '+escHtml(next.time)+'</div>':'<div style="font-size:.7rem;color:var(--text3);margin-bottom:9px">Sem sessão agendada</div>')
     +(_hjParado(p)?'<div class="hj-alerta">⚠️ Acompanhamento parado: sem próxima sessão agendada</div>':'')
@@ -3094,7 +3106,76 @@ function renderTherapistCards(){
     +'</div>'+(next||(['espera','andamento'].includes(p.status)&&(Number(p.sessoes)||0)<6)?'<div class="hj-card-zap hj-acoes">'+_hjZap(p,next)+'</div>':'')+'<div class="pcf">'+btns+'<button class="link-btn" style="margin-left:auto;font-size:.72rem;color:var(--blue)" onclick="openFicha(\''+escJs(p.id)+'\')">📋 Ver ficha completa</button></div></div>';
   }).join('');
 }
-async function changeSessoes(id,delta){const f=findFicha(id);if(!f)return;const p=f.rec;const n=Math.min(6,Math.max(0,(p.sessoes||0)+delta));if(n===p.sessoes)return;if(delta>0&&!_podeRegistrarSessao(p))return;p.sessoes=n;if(n>=6&&p.status!=='finalizado'&&p.status!=='inativo')p.status='finalizado';else if(n>=1&&p.status==='espera')p.status='andamento';else if(n===0&&p.status==='andamento')p.status='espera';const ok=await dbUpdate(f.table,id,{sessoes:n,status:p.status});if(ok){renderTherapistCards();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();atualizarAlertaPendentes();showToast(delta>0?'✓ Sessão '+n+'/6 registrada! Status: '+(p.status==='andamento'?'▶️ Em andamento':p.status):'Sessão removida ('+n+'/6)');}}
+// ══ DATAS DAS SESSÕES ══
+// Cada sessão registrada precisa de uma data (sessoes_datas = {"1":"2026-12-10",...}).
+// É a base do fechamento mensal por terapeuta no painel de supervisão.
+let _ds=null;
+function _dsHoje(){const d=new Date();return dateKey(d.getFullYear(),d.getMonth(),d.getDate());}
+function _sdDatas(p){let d=p&&p.sessoes_datas;if(typeof d==='string'){try{d=JSON.parse(d);}catch(e){d=null;}}return d&&typeof d==='object'&&!Array.isArray(d)?d:{};}
+function _sdValida(v){return /^\d{4}-\d{2}-\d{2}$/.test(String(v||''));}
+function _sdFaltando(p,ate){const d=_sdDatas(p),out=[];for(let i=1;i<=ate;i++){if(!_sdValida(d[String(i)]))out.push(i);}return out;}
+// Sugestão: o dia do agendamento correspondente, se já passou
+function _sdSugestao(p,i){const a=appointments.filter(x=>x.patientId===p.id).sort(_hjOrdem)[i-1];const dia=a?String(a.date).slice(0,10):'';return dia&&dia<=_dsHoje()?dia:'';}
+function _dsEl(id){return document.getElementById(id);}
+function _dsErro(msg){const e=_dsEl('ds-erro');e.textContent=msg||'';e.style.display=msg?'block':'none';}
+// Abre o modal e devolve {sessao:data} ou null se cancelar. "hojeEm" = sessão que começa com a data de hoje.
+function _dsPedir(p,linhas,titulo,intro,hojeEm){
+  if(_ds)return Promise.resolve(null);
+  const conhecidas=_sdDatas(p),hoje=_dsHoje();
+  return new Promise(resolve=>{
+    _ds={p,linhas,resolve,hoje};
+    _dsEl('ds-titulo').textContent=titulo;
+    _dsEl('ds-intro').textContent=intro;
+    _dsEl('ds-linhas').innerHTML=linhas.map(i=>{
+      const v=_sdValida(conhecidas[String(i)])?conhecidas[String(i)]:(i===hojeEm?hoje:_sdSugestao(p,i));
+      return '<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px"><label for="ds-in-'+i+'" style="flex:0 0 78px;font-size:.8rem;color:var(--text)">Sessão '+i+'</label>'
+        +'<input type="date" id="ds-in-'+i+'" value="'+escHtml(v)+'" max="'+escHtml(hoje)+'" style="flex:1;background:var(--bg3);border:1px solid var(--border2);color:var(--text);padding:9px 12px;border-radius:8px;font-size:.85rem;font-family:inherit"></div>';
+    }).join('');
+    _dsErro('');
+    _dsEl('modal-datas-sessao').classList.add('open');
+    const primeira=_dsEl('ds-in-'+linhas[0]);if(primeira)setTimeout(()=>primeira.focus(),50);
+  });
+}
+function _dsFechar(res){const s=_ds;_ds=null;_dsEl('modal-datas-sessao').classList.remove('open');if(s)s.resolve(res);}
+function _dsCancelar(){_dsFechar(null);}
+function _dsConfirmar(){
+  if(!_ds)return;
+  const {p,linhas,hoje}=_ds,res={};
+  for(const i of linhas){
+    const v=_dsEl('ds-in-'+i).value;
+    if(!_sdValida(v)){_dsErro('Informe a data da sessão '+i+'.');return;}
+    if(v>hoje){_dsErro('A data da sessão '+i+' não pode ser no futuro.');return;}
+    res[String(i)]=v;
+  }
+  // a ordem das datas precisa acompanhar a ordem das sessões
+  const todas=Object.assign({},_sdDatas(p),res);
+  let ant=null;
+  for(let i=1;i<=6;i++){const v=todas[String(i)];if(!_sdValida(v))continue;if(ant&&v<ant.v){_dsErro('A sessão '+i+' ('+fmtDate(v)+') não pode ser anterior à sessão '+ant.i+' ('+fmtDate(ant.v)+').');return;}ant={i,v};}
+  _dsFechar(res);
+}
+async function abrirDatasSessoes(id){
+  const f=findFicha(id);if(!f)return;const p=f.rec,n=p.sessoes||0;if(!n)return;
+  const linhas=[];for(let i=1;i<=n;i++)linhas.push(i);
+  const res=await _dsPedir(p,linhas,'Datas das sessões','Informe o dia em que cada sessão aconteceu. Essas datas são usadas no fechamento mensal.',0);
+  if(!res)return;
+  const antes=p.sessoes_datas,datas=Object.assign({},_sdDatas(p),res);
+  p.sessoes_datas=datas;
+  const ok=await dbUpdate(f.table,id,{sessoes_datas:datas});
+  if(ok){renderTherapistCards();showToast('✓ Datas das sessões salvas!');}else{p.sessoes_datas=antes;}
+}
+function _sdCardHtml(p){
+  const n=p.sessoes||0;if(!n)return'';
+  const falta=_sdFaltando(p,n),id=escJs(p.id);
+  if(falta.length)return'<div class="hj-alerta">⚠️ Sess'+(falta.length>1?'ões':'ão')+' sem data: '+falta.join(', ')+' <button type="button" class="link-btn" style="color:var(--blue);font-weight:600" onclick="abrirDatasSessoes(\''+id+'\')">Informar</button></div>';
+  return'<div style="font-size:.7rem;margin-bottom:9px"><button type="button" class="link-btn" style="color:var(--blue);font-size:.7rem" onclick="abrirDatasSessoes(\''+id+'\')">Datas das sessões</button></div>';
+}
+function _sdBanner(lista){
+  let sess=0,pac=0;lista.forEach(p=>{const f=_sdFaltando(p,p.sessoes||0).length;if(f){sess+=f;pac++;}});
+  if(!sess)return'';
+  return'<div class="hj-alerta" style="grid-column:1/-1;margin-bottom:12px">⚠️ Você tem '+sess+(sess>1?' sessões registradas sem data':' sessão registrada sem data')+' ('+pac+(pac>1?' pacientes':' paciente')+'). A data de cada sessão é necessária para o fechamento mensal: abra o paciente e toque em Informar.</div>';
+}
+
+async function changeSessoes(id,delta){const f=findFicha(id);if(!f)return;const p=f.rec;const n=Math.min(6,Math.max(0,(p.sessoes||0)+delta));if(n===p.sessoes)return;if(delta>0&&!_podeRegistrarSessao(p))return;const datas=Object.assign({},_sdDatas(p));if(delta>0){const linhas=[..._sdFaltando(p,p.sessoes||0),n];const res=await _dsPedir(p,linhas,'Registrar sessão '+n,linhas.length>1?'Informe a data da nova sessão e das anteriores que ainda estão sem data.':'Informe em que dia a sessão aconteceu.',n);if(!res)return;Object.assign(datas,res);}else{delete datas[String(p.sessoes)];}p.sessoes=n;p.sessoes_datas=datas;if(n>=6&&p.status!=='finalizado'&&p.status!=='inativo')p.status='finalizado';else if(n>=1&&p.status==='espera')p.status='andamento';else if(n===0&&p.status==='andamento')p.status='espera';const ok=await dbUpdate(f.table,id,{sessoes:n,status:p.status,sessoes_datas:datas});if(ok){renderTherapistCards();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();atualizarAlertaPendentes();showToast(delta>0?'✓ Sessão '+n+'/6 registrada! Status: '+(p.status==='andamento'?'▶️ Em andamento':p.status):'Sessão removida ('+n+'/6)');}}
 async function setStatus(id,s){const f=findFicha(id);if(!f)return;f.rec.status=s;const ok=await dbUpdate(f.table,id,{status:s});if(ok){renderTherapistCards();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();atualizarAlertaPendentes();showToast('✓ Status atualizado!');}}
 async function setStatusAdmin(id,s){const f=findFicha(id);if(!f)return;f.rec.status=s;const ok=await dbUpdate(f.table,id,{status:s});if(ok){applyFilters();if(f.isCasal)renderCasaisTable(currentCasais);updateMetrics();showToast('✓ Status atualizado!');}}
 async function updateDev(id,v,n){
