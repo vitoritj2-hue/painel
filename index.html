@@ -1445,7 +1445,15 @@ function startAdminNotifPolling(){
       // Sincroniza ausências para a administração sem recarregar a página.
       const {data:freshTherapists}=await db.from('terapeutas').select('*').order('created_at',{ascending:false});
       if(_v!==_modoVersao)return;
-      if(freshTherapists){therapists=freshTherapists.map(normalizeTherapist);updateMetrics();if(document.getElementById('page-admin-terapeutas')?.classList.contains('active'))applyTherapistFilters();}
+      if(freshTherapists){
+        let absenceChanged=false;
+        freshTherapists.forEach(row=>{
+          const current=therapists.find(t=>t.id===row.id);if(!current)return;
+          const ausente=!!row.ausente,observacao=row.ausencia_obs||'';
+          if(!!current.ausente!==ausente||(current.ausencia_obs||'')!==observacao){current.ausente=ausente;current.ausencia_obs=observacao;absenceChanged=true;}
+        });
+        if(absenceChanged){updateMetrics();if(document.getElementById('page-admin-terapeutas')?.classList.contains('active'))applyTherapistFilters();}
+      }
       // Check fichas_triagem
       const {data: newFichas} = await db.from('fichas_triagem').select('*').order('created_at',{ascending:false}).limit(5);
       if(_v!==_modoVersao)return;
@@ -4371,14 +4379,14 @@ function populateAssignTherapistList(q){
   list=[...list.filter(t=>!t.bloqueado&&!t.ausente),...list.filter(t=>t.bloqueado||t.ausente)];
   list=list.slice(0,20);
   el.innerHTML=list.length?list.map(t=>{
-    const bloqueado=!!t.bloqueado;
-    if(bloqueado){
-      return `<div style="padding:9px 12px;border-bottom:1px solid var(--border);opacity:.45;cursor:not-allowed;user-select:none;background:rgba(220,38,38,.04);display:flex;align-items:center;justify-content:space-between">
+    const bloqueado=!!t.bloqueado,ausente=!!t.ausente;
+    if(bloqueado||ausente){
+      return `<div style="padding:9px 12px;border-bottom:1px solid var(--border);opacity:.45;cursor:not-allowed;user-select:none;background:${bloqueado?'rgba(220,38,38,.04)':'rgba(217,119,6,.05)'};display:flex;align-items:center;justify-content:space-between">
         <div>
           <div style="font-size:.85rem;font-weight:600">${escHtml(t.nome)}</div>
           <div style="font-size:.75rem;color:var(--text2)">${escHtml(t.formacao||t.esp)||escHtml(normalizeCategorias(t.categorias)[0])||''}</div>
         </div>
-        <span style="font-size:.65rem;background:rgba(220,38,38,.12);color:var(--red);border-radius:50px;padding:2px 8px;border:1px solid rgba(220,38,38,.25);white-space:nowrap">🔒 Bloqueado</span>
+        <span style="font-size:.65rem;background:${bloqueado?'rgba(220,38,38,.12)':'rgba(217,119,6,.12)'};color:${bloqueado?'var(--red)':'#d97706'};border-radius:50px;padding:2px 8px;border:1px solid ${bloqueado?'rgba(220,38,38,.25)':'rgba(217,119,6,.25)'};white-space:nowrap">${bloqueado?'🔒 Bloqueado':'🌙 Ausente'}</span>
       </div>`;
     }
     return `<div style="padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--border)" onclick="selectAssignTherapist('${escJs(t.id)}','${escJs(t.nome)}')">
