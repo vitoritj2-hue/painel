@@ -668,6 +668,7 @@ button.ent-col:active{scale:1}
           <div class="metric-card" style="flex:1"><div class="metric-label">Casais</div><div class="metric-value" id="m-casais">0</div><div class="metric-accent"></div></div>
           <div class="metric-card" style="flex:1"><div class="metric-label">Terapeutas</div><div class="metric-value" id="m-terapeutas">0</div><div class="metric-accent"></div></div>
           <div class="metric-card" style="flex:1;cursor:pointer" onclick="switchTab('admin','terapeutas',document.querySelector('[onclick*=terapeutas]'));renderTherapistAdmin()"><div class="metric-label" style="color:var(--red)">🔒 Bloqueados</div><div class="metric-value" id="m-bloqueados">0</div><div class="metric-accent" style="background:var(--red)"></div></div>
+          <div class="metric-card" style="flex:1;cursor:pointer" onclick="switchTab('admin','terapeutas',document.querySelector('[onclick*=terapeutas]'));renderTherapistAdmin()"><div class="metric-label" style="color:#d97706">🌙 Ausentes</div><div class="metric-value" id="m-ausentes">0</div><div class="metric-accent" style="background:#d97706"></div></div>
         </div>
         <!-- coluna direita: status -->
         <div style="display:flex;flex-direction:column;gap:10px">
@@ -878,6 +879,15 @@ button.ent-col:active{scale:1}
     <button class="tab-btn" onclick="switchTab('t','disponibilidade',this);initDisponibilidade()">Disponibilidade</button>
   </div>
   <div class="page-content">
+    <section id="therapist-absence-panel" class="data-card" style="margin:14px 16px 0;border:1px solid var(--border2);border-left:4px solid var(--teal)">
+      <div class="data-card-header"><span class="data-card-title">🌙 Minha ausência</span><span id="therapist-absence-status" style="font-size:.74rem;color:var(--text3)">Não ativada</span></div>
+      <div style="padding:16px 20px">
+        <p style="font-size:.78rem;color:var(--text2);line-height:1.5;margin:0 0 10px">Se você ficará temporariamente indisponível, avise a equipe. Enquanto a ausência estiver ativa, você não poderá receber novas atribuições. Seu acesso ao painel continuará funcionando para que possa desativá-la quando quiser.</p>
+        <label for="therapist-absence-note" style="display:block;font-size:.76rem;font-weight:600;color:var(--text2);margin-bottom:6px">Observação para a administração</label>
+        <textarea id="therapist-absence-note" maxlength="300" rows="2" placeholder="Ex.: Só volto mês que vem, dia 2." style="width:100%;background:var(--bg3);border:1px solid var(--border2);color:var(--text);border-radius:9px;padding:10px 12px;font:inherit;font-size:.82rem;resize:vertical;min-height:64px"></textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn-primary" id="therapist-absence-save" onclick="salvarAusencia()">Ativar ausência</button><button type="button" class="btn-secondary" id="therapist-absence-off" onclick="desativarAusencia()" style="display:none">Desativar ausência</button></div>
+      </div>
+    </section>
     <div class="page" id="page-t-perfil">
       <div class="page-title">Meu Perfil</div>
       <div class="data-card" style="margin-bottom:16px">
@@ -1432,6 +1442,10 @@ function startAdminNotifPolling(){
   _realtimeChannelAdmin = setInterval(async ()=>{
     const _v=_modoVersao;
     try {
+      // Sincroniza ausências para a administração sem recarregar a página.
+      const {data:freshTherapists}=await db.from('terapeutas').select('*').order('created_at',{ascending:false});
+      if(_v!==_modoVersao)return;
+      if(freshTherapists){therapists=freshTherapists.map(normalizeTherapist);updateMetrics();if(document.getElementById('page-admin-terapeutas')?.classList.contains('active'))applyTherapistFilters();}
       // Check fichas_triagem
       const {data: newFichas} = await db.from('fichas_triagem').select('*').order('created_at',{ascending:false}).limit(5);
       if(_v!==_modoVersao)return;
@@ -2021,6 +2035,32 @@ function updateTherapistHeader(){
   document.getElementById('t-name-header').textContent=currentTherapist.nome.split(' ').slice(0,2).join(' ');
   const tc=document.getElementById('tc-terapeuta');if(tc)tc.value=currentTherapist.nome;
   const ts=document.getElementById('tc-sign-terapeuta');if(ts)ts.textContent=currentTherapist.nome+(currentTherapist.crp?' — CRP '+currentTherapist.crp:'');
+  renderAusenciaPanel();
+}
+
+function renderAusenciaPanel(){
+  const t=therapists.find(x=>currentTherapist&&x.id===currentTherapist.id)||currentTherapist;if(!t)return;
+  const ativo=!!t.ausente,status=document.getElementById('therapist-absence-status'),note=document.getElementById('therapist-absence-note'),save=document.getElementById('therapist-absence-save'),off=document.getElementById('therapist-absence-off');
+  if(status){status.textContent=ativo?'● Ausência ativa':'Não ativada';status.style.color=ativo?'#d97706':'var(--text3)';}
+  if(note)note.value=t.ausencia_obs||'';
+  if(save)save.textContent=ativo?'Salvar observação':'Ativar ausência';
+  if(off)off.style.display=ativo?'inline-flex':'none';
+  const panel=document.getElementById('therapist-absence-panel');if(panel)panel.style.borderLeftColor=ativo?'#d97706':'var(--teal)';
+}
+async function salvarAusencia(){
+  if(!currentTherapist||!AUTH_TOKEN){showToast('Sessão expirada. Entre novamente.');return;}
+  const observacao=(document.getElementById('therapist-absence-note')?.value||'').trim().slice(0,300);
+  const{data,error}=await _authApi({action:'set-absence',ausente:true,observacao});
+  if(error||!data){showToast('Não foi possível salvar a ausência. Tente novamente.');return;}
+  const t=therapists.find(x=>x.id===currentTherapist.id);if(t){t.ausente=!!data.ausente;t.ausencia_obs=data.ausencia_obs||'';}
+  currentTherapist={...currentTherapist,ausente:!!data.ausente,ausencia_obs:data.ausencia_obs||''};renderAusenciaPanel();updateMetrics();showToast('Ausência ativada. Você não receberá novas atribuições.');
+}
+async function desativarAusencia(){
+  if(!currentTherapist||!AUTH_TOKEN){showToast('Sessão expirada. Entre novamente.');return;}
+  const{data,error}=await _authApi({action:'set-absence',ausente:false,observacao:''});
+  if(error||!data){showToast('Não foi possível desativar a ausência. Tente novamente.');return;}
+  const t=therapists.find(x=>x.id===currentTherapist.id);if(t){t.ausente=false;t.ausencia_obs='';}
+  currentTherapist={...currentTherapist,ausente:false,ausencia_obs:''};renderAusenciaPanel();updateMetrics();showToast('Ausência desativada. Você voltou a ficar disponível.');
 }
 
 // ══ PERFIL TERAPEUTA ══
@@ -2259,6 +2299,7 @@ function renderTherapistGrid(list){
   grid.innerHTML=list.map(t=>{
     const qtd=patients.filter(p=>p.therapistId===t.id&&p.status!=='finalizado'&&p.status!=='inativo').length;
     const bio=t.bio?'<div style="font-size:.76rem;color:var(--text2);line-height:1.5;padding:10px 12px;background:var(--bg2);border-radius:8px;margin-bottom:10px;border:1px solid var(--border)">'+escHtml(t.bio)+'</div>':'';
+    const absenceSection=t.ausente?'<div style="margin:10px 0;padding:10px 12px;background:rgba(217,119,6,.08);border:1px solid rgba(217,119,6,.3);border-radius:8px;color:#d97706;font-size:.76rem"><strong>🌙 AUSENTE</strong>'+(t.ausencia_obs?'<div style="margin-top:5px;color:var(--text2)">'+escHtml(t.ausencia_obs)+'</div>':'')+'</div>':'';
     const cats=catsBlockHTML(t);
     const mod=t.modalidade?'<div class="cred-row"><span class="cred-label">Modalidade</span><span class="cred-val">'+escHtml(t.modalidade)+'</span></div>':'';
     const exp=t.experiencia?'<div class="cred-row"><span class="cred-label">Experiência</span><span class="cred-val">'+escHtml(t.experiencia)+' anos</span></div>':'';
@@ -2278,7 +2319,7 @@ function renderTherapistGrid(list){
         +(t.disp_obs?'<div style="margin-top:6px;font-size:.68rem;color:var(--text3);font-style:italic">'+escHtml(t.disp_obs)+'</div>':'')
         +'</div></div>'
       :'<div style="margin:10px 0;padding:8px 12px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;font-size:.72rem;color:var(--text3)">Sem disponibilidade cadastrada</div>';
-    return'<div class="therapist-card" style="'+(t.bloqueado?'opacity:.5;filter:grayscale(.6);border:2px dashed var(--red);position:relative':'')+'">'+(t.bloqueado?'<div style="position:absolute;top:0;left:0;right:0;background:rgba(220,38,38,.1);border-radius:10px 10px 0 0;padding:5px 12px;display:flex;align-items:center;gap:6px;font-size:.72rem;font-weight:700;color:var(--red);border-bottom:1px dashed var(--red)">🔒 TERAPEUTA BLOQUEADO</div><div style="margin-top:28px">':'<div>')+'<div class="tc-header">'+tAvatarHTML(t,44,10)+'<div class="t-info"><h4>'+escHtml(t.nome)+'</h4><p>'+(escHtml(t.formacao||t.esp)||'Terapeuta')+(t.crp?' · CRP '+escHtml(t.crp):'')+'</p></div><div style="margin-left:auto"><span class="lv lv'+escHtml(t.nivel)+'">Nível '+escHtml(t.nivel)+'</span></div></div>'+bio+'<div class="tc-credentials"><div class="cred-row"><span class="cred-label">Usuário</span><span class="cred-val">'+escHtml(t.username)+'</span></div><div class="cred-row"><span class="cred-label">Senha</span><span class="cred-val">••••••••</span><button class="cred-edit" onclick="editTherapist(\''+escJs(t.id)+'\')">Editar</button></div><div class="cred-row"><span class="cred-label">Pacientes</span><span class="cred-val">'+qtd+' atribuído(s)</span></div>'+mod+exp+'</div>'+cats+dispSection+'<div class="tc-footer">'+(t.bloqueado?'<span class="tc-badge" style="background:#fee2e2;color:#b91c1c">🔒 Bloqueado</span>':'<span class="tc-badge">✅ Ativo</span>')+'<div style="display:flex;gap:8px;margin-left:auto"><button class="link-btn" style="color:'+(t.bloqueado?'#16a34a':'#b45309')+'" onclick="toggleBloquearTerapeuta(\''+escJs(t.id)+'\')">'+(t.bloqueado?'🔓 Desbloquear':'🔒 Bloquear')+'</button><button class="link-btn" style="color:var(--red)" onclick="removeTherapist(\''+escJs(t.id)+'\')">Remover</button></div></div></div></div>';
+    return'<div class="therapist-card" style="'+(t.bloqueado?'opacity:.5;filter:grayscale(.6);border:2px dashed var(--red);position:relative':(t.ausente?'border:2px dashed #d97706;position:relative':''))+'">'+(t.bloqueado?'<div style="position:absolute;top:0;left:0;right:0;background:rgba(220,38,38,.1);border-radius:10px 10px 0 0;padding:5px 12px;display:flex;align-items:center;gap:6px;font-size:.72rem;font-weight:700;color:var(--red);border-bottom:1px dashed var(--red)">🔒 TERAPEUTA BLOQUEADO</div><div style="margin-top:28px">':(t.ausente?'<div style="position:absolute;top:0;left:0;right:0;background:rgba(217,119,6,.1);border-radius:10px 10px 0 0;padding:5px 12px;display:flex;align-items:center;gap:6px;font-size:.72rem;font-weight:700;color:#d97706;border-bottom:1px dashed #d97706">🌙 TERAPEUTA AUSENTE</div><div style="margin-top:28px">':'<div>'))+'<div class="tc-header">'+tAvatarHTML(t,44,10)+'<div class="t-info"><h4>'+escHtml(t.nome)+'</h4><p>'+(escHtml(t.formacao||t.esp)||'Terapeuta')+(t.crp?' · CRP '+escHtml(t.crp):'')+'</p></div><div style="margin-left:auto"><span class="lv lv'+escHtml(t.nivel)+'">Nível '+escHtml(t.nivel)+'</span></div></div>'+absenceSection+bio+'<div class="tc-credentials"><div class="cred-row"><span class="cred-label">Usuário</span><span class="cred-val">'+escHtml(t.username)+'</span></div><div class="cred-row"><span class="cred-label">Senha</span><span class="cred-val">••••••••</span><button class="cred-edit" onclick="editTherapist(\''+escJs(t.id)+'\')">Editar</button></div><div class="cred-row"><span class="cred-label">Pacientes</span><span class="cred-val">'+qtd+' atribuído(s)</span></div>'+mod+exp+'</div>'+cats+dispSection+'<div class="tc-footer">'+(t.bloqueado?'<span class="tc-badge" style="background:#fee2e2;color:#b91c1c">🔒 Bloqueado</span>':(t.ausente?'<span class="tc-badge" style="background:rgba(217,119,6,.12);color:#d97706">🌙 Ausente</span>':'<span class="tc-badge">✅ Ativo</span>'))+'<div style="display:flex;gap:8px;margin-left:auto"><button class="link-btn" style="color:'+(t.bloqueado?'#16a34a':'#b45309')+'" onclick="toggleBloquearTerapeuta(\''+escJs(t.id)+'\')">'+(t.bloqueado?'🔓 Desbloquear':'🔒 Bloquear')+'</button><button class="link-btn" style="color:var(--red)" onclick="removeTherapist(\''+escJs(t.id)+'\')">Remover</button></div></div></div></div>';
   }).join('');
 }
 function renderTherapistAdmin(){populateSubFilter();clearTherapistFilters();}
@@ -2346,20 +2387,20 @@ function renderAssignList(type,q){
     // disponíveis primeiro, atribuídos por último
     filtered=[...filtered.filter(x=>!x.therapistId),...filtered.filter(x=>x.therapistId)];
   } else {
-    // disponíveis primeiro, bloqueados por último
-    filtered=[...filtered.filter(x=>!x.bloqueado),...filtered.filter(x=>x.bloqueado)];
+    // disponíveis primeiro; bloqueados e ausentes por último
+    filtered=[...filtered.filter(x=>!x.bloqueado&&!x.ausente),...filtered.filter(x=>x.bloqueado||x.ausente)];
   }
   if(!filtered.length){list.innerHTML='<div style="padding:12px;text-align:center;color:var(--text3);font-size:.78rem">Nenhum resultado.</div>';return;}
   list.innerHTML=filtered.slice(0,20).map(x=>{
     const atribuido=type==='patient'&&!!x.therapistId&&x.status!=='finalizado';
     const tipoPill=x._isCasal?'<span style="font-size:.6rem;background:rgba(45,212,170,.1);color:var(--teal);border-radius:50px;padding:1px 7px;border:1px solid rgba(45,212,170,.2);margin-right:4px">Casal</span>':'';
     const ativosDoT=type==='therapist'?patients.filter(p=>p.therapistId===x.id&&p.status!=='finalizado'&&p.status!=='inativo').length:0;const sub=type==='patient'?(x.therapistId?(therapists.find(t=>t.id===x.therapistId)?.nome||'Atribuído'):'Sem terapeuta'):(x.esp||'Terapeuta');
-    const bloqueado=type==='therapist'&&!!x.bloqueado;
-    const badge=atribuido?'<span style="font-size:.6rem;background:rgba(90,106,138,.15);color:var(--text3);border-radius:50px;padding:1px 7px;border:1px solid var(--border2)">Atribuído</span>'      :bloqueado?'<span style="font-size:.6rem;background:rgba(220,38,38,.12);color:var(--red);border-radius:50px;padding:1px 7px;border:1px solid rgba(220,38,38,.25)">🔒 Bloqueado</span>':'';
+    const bloqueado=type==='therapist'&&!!x.bloqueado,ausente=type==='therapist'&&!!x.ausente,indisponivel=bloqueado||ausente;
+    const badge=atribuido?'<span style="font-size:.6rem;background:rgba(90,106,138,.15);color:var(--text3);border-radius:50px;padding:1px 7px;border:1px solid var(--border2)">Atribuído</span>':bloqueado?'<span style="font-size:.6rem;background:rgba(220,38,38,.12);color:var(--red);border-radius:50px;padding:1px 7px;border:1px solid rgba(220,38,38,.25)">🔒 Bloqueado</span>':ausente?'<span style="font-size:.6rem;background:rgba(217,119,6,.12);color:#d97706;border-radius:50px;padding:1px 7px;border:1px solid rgba(217,119,6,.25)">🌙 Ausente</span>':'';
     const safeNome=x.nome;
-    if(atribuido||bloqueado){
+    if(atribuido||indisponivel){
       // escurecido e sem clique
-      return'<div style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid var(--border);font-size:.82rem;opacity:.42;cursor:not-allowed;user-select:none;'+(bloqueado?'background:rgba(220,38,38,.04)':'')+'">'
+      return'<div style="display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid var(--border);font-size:.82rem;opacity:.42;cursor:not-allowed;user-select:none;'+(bloqueado?'background:rgba(220,38,38,.04)':(ausente?'background:rgba(217,119,6,.05)':''))+'">'
         +'<div><div style="color:var(--text);font-weight:500">'+tipoPill+escHtml(x.nome)+'</div>'
         +'<div style="font-size:.68rem;color:var(--text3);margin-top:1px">'+escHtml(sub)+'</div></div>'+badge+'</div>';
     }
@@ -2788,6 +2829,7 @@ function updateMetrics(){
   const bloqueados=therapists.filter(t=>t.bloqueado);
   const mBloc=document.getElementById('m-bloqueados');
   if(mBloc) mBloc.textContent=bloqueados.length;
+  const ausentes=therapists.filter(t=>t.ausente);const mAus=document.getElementById('m-ausentes');if(mAus)mAus.textContent=ausentes.length;
   renderDashboardPending();
   try{renderAlertaRisco();}catch(e){console.error('alerta',e);}
   try{renderRelatoriosAbertos();}catch(e){console.error('relatorios em aberto',e);}
@@ -4326,7 +4368,7 @@ function populateAssignTherapistList(q){
   const f=q.toLowerCase();
   let list=therapists.filter(t=>!f||t.nome.toLowerCase().includes(f));
   // disponíveis primeiro, bloqueados por último
-  list=[...list.filter(t=>!t.bloqueado),...list.filter(t=>t.bloqueado)];
+  list=[...list.filter(t=>!t.bloqueado&&!t.ausente),...list.filter(t=>t.bloqueado||t.ausente)];
   list=list.slice(0,20);
   el.innerHTML=list.length?list.map(t=>{
     const bloqueado=!!t.bloqueado;
