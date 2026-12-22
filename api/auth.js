@@ -91,6 +91,21 @@ export default async function handler(req, res) {
       return res.json({ data: { token, id: t.id, bloqueado: !!t.bloqueado }, error: null });
     }
 
+    if (action === 'set-portfolio') {
+      const payload = verify(getBearer(req));
+      if (!payload || payload.role !== 'therapist') return res.status(401).json({ error: 'Sessão inválida.' });
+      const portfolio = String(body.portfolio || '').trim().slice(0, 2048);
+      if (portfolio) {
+        let parsed;
+        try { parsed = new URL(portfolio); } catch { return res.status(400).json({ error: 'URL do portfólio inválido.' }); }
+        if (!['http:', 'https:'].includes(parsed.protocol)) return res.status(400).json({ error: 'Use um link HTTP ou HTTPS.' });
+      }
+      await sql('ALTER TABLE public."terapeutas" ADD COLUMN IF NOT EXISTS portfolio TEXT');
+      const rows = await sql('UPDATE public."terapeutas" SET portfolio = $1 WHERE id = $2 RETURNING portfolio', [portfolio, payload.id]);
+      if (!rows.length) return res.status(404).json({ error: 'Terapeuta não encontrado.' });
+      return res.json({ data: { portfolio: rows[0].portfolio || '' }, error: null });
+    }
+
     if (action === 'set-absence') {
       const payload = verify(getBearer(req));
       if (!payload || payload.role !== 'therapist') return res.status(401).json({ error: 'Sessão inválida.' });
