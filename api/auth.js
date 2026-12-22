@@ -91,6 +91,28 @@ export default async function handler(req, res) {
       return res.json({ data: { token, id: t.id, bloqueado: !!t.bloqueado }, error: null });
     }
 
+    if (action === 'set-absence') {
+      const payload = verify(getBearer(req));
+      if (!payload || payload.role !== 'therapist') return res.status(401).json({ error: 'Sessão inválida.' });
+      const ausente = body.ausente === true;
+      const observacao = ausente ? String(body.observacao || '').trim().slice(0, 300) : '';
+      await sql('ALTER TABLE public."terapeutas" ADD COLUMN IF NOT EXISTS ausente BOOLEAN NOT NULL DEFAULT FALSE');
+      await sql('ALTER TABLE public."terapeutas" ADD COLUMN IF NOT EXISTS ausencia_obs TEXT');
+      const rows = await sql('UPDATE public."terapeutas" SET ausente = $1, ausencia_obs = $2 WHERE id = $3 RETURNING ausente, ausencia_obs', [ausente, observacao, payload.id]);
+      if (!rows.length) return res.status(404).json({ error: 'Terapeuta não encontrado.' });
+      const prefixo = process.env.TABLE_PREFIX_GRATUITO ?? 'g_';
+      if (/^[a-z][a-z0-9_]{0,20}$/.test(prefixo)) {
+        const existe = await sql('SELECT to_regclass($1) AS tabela', ['public.' + prefixo + 'terapeutas']);
+        if (existe[0]?.tabela) {
+          const tabelaGratuita = 'public."' + prefixo + 'terapeutas"';
+          await sql('ALTER TABLE ' + tabelaGratuita + ' ADD COLUMN IF NOT EXISTS ausente BOOLEAN NOT NULL DEFAULT FALSE');
+          await sql('ALTER TABLE ' + tabelaGratuita + ' ADD COLUMN IF NOT EXISTS ausencia_obs TEXT');
+          await sql('UPDATE ' + tabelaGratuita + ' SET ausente = $1, ausencia_obs = $2 WHERE id = $3', [ausente, observacao, payload.id]);
+        }
+      }
+      return res.json({ data: { ausente: !!rows[0].ausente, ausencia_obs: rows[0].ausencia_obs || '' }, error: null });
+    }
+
     if (action === 'change-password') {
       const payload = verify(getBearer(req));
       if (!payload || payload.role !== 'therapist') return res.status(401).json({ error: 'Sessão inválida.' });
